@@ -1,8 +1,21 @@
+# Dependencies & build output
 node_modules/
 build/
 dist/
 coverage/
+bun.lock
+
+# Local / OS / Editor files
 .DS_Store
+Thumbs.db
 *.log
+.vscode/
+.idea/
+
+# Environment & platform-specific metadata (not needed on GitHub Pages)
 .env*
-!.env.example
+metadata.json
+
+# Exclude any uploaded reference screenshots
+public/assets/aistudio/
+*.png.bak

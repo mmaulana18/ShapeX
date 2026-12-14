@@ -310,7 +310,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
   };
 
   const handleDragOver = (e: React.DragEvent) => {
-    if (!e.dataTransfer.types.includes('application/x-bentuklab-shape')) return;
+    if (!e.dataTransfer.types.includes('application/x-shapex-shape')) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = 'copy';
     setIsDragOverStage(true);
@@ -331,7 +331,7 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
     setIsDragOverStage(false);
     setBreedHoverId(null);
 
-    const raw = e.dataTransfer.getData('application/x-bentuklab-shape');
+    const raw = e.dataTransfer.getData('application/x-shapex-shape');
     if (!raw) return;
     try {
       const shape = JSON.parse(raw) as ShapeDNA;

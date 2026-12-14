@@ -1,8 +1,0 @@
-{
-  "name": "BentukLab",
-  "description": "Interactive geometric shape breeding studio with construction grid maps, simple 3D vector extrusion, Illustrator-style transform effects, consistent batch packs up to 100 pcs, and SVG/PNG/JPG/ZIP export.",
-  "requestFramePermissions": [],
-  "majorCapabilities": [
-    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
-  ]
-}

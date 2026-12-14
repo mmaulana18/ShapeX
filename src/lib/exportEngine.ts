@@ -390,7 +390,7 @@ export async function exportSingleAsset(
   filenameBase: string,
   backgroundColor: string
 ): Promise<void> {
-  const safeBase = filenameBase.replace(/[^a-zA-Z0-9_-]/g, '-').toLowerCase() || 'bentuklab-asset';
+  const safeBase = filenameBase.replace(/[^a-zA-Z0-9_-]/g, '-').toLowerCase() || 'shapex-asset';
   if (format === 'svg') {
     const blob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
     triggerBlobDownload(blob, `${safeBase}.svg`);
@@ -468,7 +468,7 @@ export async function exportBatchZip(
   }
 
   const manifest = {
-    studio: 'BentukLab',
+    studio: 'ShapeX',
     packName: packSlug,
     exportedAt: new Date().toISOString(),
     artboardSize: `${config.artboardSize}x${config.artboardSize}px`,
@@ -491,7 +491,7 @@ export async function exportBatchZip(
   rootFolder.file(
     'README.txt',
     [
-      `BentukLab — Geometric Asset Pack (${packSlug})`,
+      `ShapeX — Geometric Asset Pack (${packSlug})`,
       `================================================`,
       `Exported At    : ${new Date().toUTCString()}`,
       `Asset Count    : ${activeItems.length} pcs`,

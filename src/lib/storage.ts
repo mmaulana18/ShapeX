@@ -1,8 +1,8 @@
 import type { AppearanceSettings, StudioPreset } from '../types/studio';
 import { breedShapes, createPrimitiveShape } from './geometryEngine';
 
-const PRESETS_KEY = 'bentuklab_presets_v1';
-const APPEARANCE_KEY = 'bentuklab_appearance_v1';
+const PRESETS_KEY = 'shapex_presets_v1';
+const APPEARANCE_KEY = 'shapex_appearance_v1';
 
 export interface AccentSwatch {
   id: string;

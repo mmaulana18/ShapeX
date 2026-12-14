@@ -73,7 +73,7 @@ export const LibrarySidebar: React.FC<LibrarySidebarProps> = ({
   );
 
   const handleDragStartShape = (e: React.DragEvent, shape: ShapeDNA) => {
-    e.dataTransfer.setData('application/x-bentuklab-shape', JSON.stringify(shape));
+    e.dataTransfer.setData('application/x-shapex-shape', JSON.stringify(shape));
     e.dataTransfer.effectAllowed = 'copy';
   };
 

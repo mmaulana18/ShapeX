@@ -756,7 +756,7 @@ export default function App() {
           onClick={() => setActiveTab('canvas')}
           className="text-base font-bold tracking-tight text-neutral-900 dark:text-white whitespace-nowrap shrink-0 focus:outline-none"
         >
-          BentukLab
+          ShapeX
         </button>
 
         <nav aria-label="Primary navigation" className="flex items-center gap-6 overflow-x-auto">
