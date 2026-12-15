@@ -16,11 +16,13 @@ import type {
 } from './types/studio';
 import {
   applyModifiersToShape,
+  BREED_MODES,
   breedShapes,
   createPrimitiveShape,
   getAllPrimitiveShapes,
   processUploadedAsset,
 } from './lib/geometryEngine';
+import { DEFAULT_MULTI_PALETTE } from './lib/mathCompositionEngine';
 import {
   DEFAULT_EXTRUDE_3D,
   DEFAULT_GRID_MAP,
@@ -47,22 +49,26 @@ import { ExportModal } from './components/ExportModal';
 import { TransformEffectModal } from './components/TransformEffectModal';
 
 const INITIAL_BREEDING: BreedingParams = {
-  mode: 'morph',
+  mode: 'bauhaus',
   ratio: 48,
   rotationB: 30,
   smoothing: 45,
   symmetryFolds: 0,
   innerScale: 46,
+  mathOrder: 6,
+  mathVariant: 0,
 };
 
 const INITIAL_STYLE: ElementStyle = {
   fillType: 'solid',
-  fillColor: '#2563EB',
-  gradientColor2: '#0EA5E9',
+  fillColor: '#1D5BD6',
+  gradientColor2: '#F4C414',
   gradientAngle: 135,
   strokeColor: '#0F172A',
   strokeWidth: 0,
   opacity: 1,
+  multiColor: true,
+  palette: [...DEFAULT_MULTI_PALETTE],
 };
 
 export default function App() {
@@ -145,14 +151,15 @@ export default function App() {
 
   // Batch Set Config
   const [batchConfig, setBatchConfig] = useState<BatchConfig>({
-    count: 24,
+    count: 30,
     artboardSize: DEFAULT_ARTBOARD_SIZE,
     formats: ['svg', 'png'],
     backgroundColor: 'transparent',
-    palette: ['#2563EB', '#0F172A', '#059669', '#D97706'],
-    variationIntensity: 55,
+    palette: [...DEFAULT_MULTI_PALETTE],
+    variationIntensity: 68,
     seed: 1042,
-    packName: 'shape-pack',
+    packName: 'shapex-elements',
+    algorithmScope: 'element-sheet',
   });
 
   // Saved User Presets
@@ -424,19 +431,14 @@ export default function App() {
     if (b.id === a.id && pool.length > 1) {
       b = pool[(pool.indexOf(a) + 3) % pool.length];
     }
-    const modes: BreedingParams['mode'][] = [
-      'morph',
-      'union',
-      'intersect',
-      'harmonic',
-      'symmetry',
-      'cutout',
-    ];
+    const allModes = BREED_MODES.map((m) => m.id);
     const nextBreeding: BreedingParams = {
       ...breeding,
-      mode: modes[Math.floor(Math.random() * modes.length)],
-      ratio: 30 + Math.floor(Math.random() * 45),
-      rotationB: Math.floor(Math.random() * 12) * 30,
+      mode: allModes[Math.floor(Math.random() * allModes.length)],
+      ratio: 28 + Math.floor(Math.random() * 48),
+      rotationB: Math.floor(Math.random() * 8) * 45,
+      mathOrder: 3 + Math.floor(Math.random() * 8),
+      mathVariant: Math.floor(Math.random() * 6),
     };
     setParentA(a);
     setParentB(b);

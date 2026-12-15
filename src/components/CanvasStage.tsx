@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import type { CanvasElement, GridMapConfig, GridPattern, ShapeDNA } from '../types/studio';
 import { shapeToPoints, shapeToSvgPath } from '../lib/geometryEngine';
+import { resolveShapeParts } from '../lib/mathCompositionEngine';
 import {
   build3DExtrudeFaces,
   buildGridOverlayPath,
@@ -451,7 +452,22 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             )
           : null;
         const instances = computeTransformInstances(el, artboardSize);
-        return { el, radiusPx, pathD, insetPathD, extrudeFaces, instances };
+        const hasParts = Boolean(el.shape.parts && el.shape.parts.length > 0);
+        const resolvedParts = hasParts
+          ? resolveShapeParts(
+              el.shape,
+              el.x,
+              el.y,
+              radiusPx,
+              el.rotation,
+              el.style,
+              gridMap,
+              artboardSize,
+              false,
+              1
+            )
+          : null;
+        return { el, radiusPx, pathD, insetPathD, extrudeFaces, instances, resolvedParts };
       });
   }, [elements, artboardSize, gridMap]);
 
@@ -562,6 +578,29 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                     strokeLinejoin="round"
                   />
                 )}
+              </g>
+            );
+          }
+
+          if (item.resolvedParts && item.resolvedParts.length > 0) {
+            return (
+              <g key={inst.key} transform={inst.svgTransform || undefined}>
+                {item.resolvedParts.map((part, pIdx) => (
+                  <path
+                    key={pIdx}
+                    d={part.d}
+                    fill={part.fill}
+                    fillRule={part.fillRule}
+                    stroke={overrideStrokeNone ? 'none' : part.stroke}
+                    strokeWidth={
+                      overrideStrokeNone ? 0 : Number((part.strokeWidth * inst.strokeScale).toFixed(2))
+                    }
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    opacity={part.opacity}
+                    clipPath={part.clipToOuter ? `url(#el-outer-clip-${el.id})` : undefined}
+                  />
+                ))}
               </g>
             );
           }
@@ -984,6 +1023,11 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
                       )}
                       {el.imageFillUrl && (
                         <clipPath id={`el-clip-${el.id}`}>
+                          <path d={pathD} clipRule="evenodd" />
+                        </clipPath>
+                      )}
+                      {item.resolvedParts && item.resolvedParts.some((p) => p.clipToOuter) && (
+                        <clipPath id={`el-outer-clip-${el.id}`}>
                           <path d={pathD} clipRule="evenodd" />
                         </clipPath>
                       )}

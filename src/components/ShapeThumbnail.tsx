@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import type { ElementStyle, GridMapConfig, ShapeDNA } from '../types/studio';
 import { shapeToSvgPath } from '../lib/geometryEngine';
+import { resolveShapeParts } from '../lib/mathCompositionEngine';
 
 interface ShapeThumbnailProps {
   shape: ShapeDNA;
@@ -22,14 +23,25 @@ export const ShapeThumbnail: React.FC<ShapeThumbnailProps> = ({
   useCurrentColor = false,
 }) => {
   const pathD = useMemo(
-    () => shapeToSvgPath(shape, 50, 50, 40, rotation, gridMap, 100),
+    () => shapeToSvgPath(shape, 50, 50, 42, rotation, gridMap, 100),
     [shape, rotation, gridMap]
   );
 
-  const gradId = useMemo(
-    () => `thumb-grad-${shape.id.replace(/[^a-zA-Z0-9]/g, '')}-${Math.round(rotation)}`,
+  const hasParts = Boolean(shape.parts && shape.parts.length > 0);
+  const resolvedParts = useMemo(
+    () =>
+      hasParts
+        ? resolveShapeParts(shape, 50, 50, 42, rotation, style, gridMap, 100, useCurrentColor, 1)
+        : [],
+    [hasParts, shape, rotation, style, gridMap, useCurrentColor]
+  );
+
+  const safeId = useMemo(
+    () => shape.id.replace(/[^a-zA-Z0-9]/g, '') + '-' + Math.round(rotation),
     [shape.id, rotation]
   );
+  const gradId = `thumb-grad-${safeId}`;
+  const clipId = `thumb-clip-${safeId}`;
 
   const fillType = style?.fillType ?? 'solid';
   const fillColor = style?.fillColor ?? 'var(--accent)';
@@ -53,6 +65,8 @@ export const ShapeThumbnail: React.FC<ShapeThumbnailProps> = ({
     ? `url(#${gradId})`
     : fillColor;
 
+  const needsOuterClip = resolvedParts.some((p) => p.clipToOuter);
+
   return (
     <svg
       width={size}
@@ -61,23 +75,48 @@ export const ShapeThumbnail: React.FC<ShapeThumbnailProps> = ({
       className={className}
       aria-hidden="true"
     >
-      {!useCurrentColor && fillType === 'gradient' && (
-        <defs>
+      <defs>
+        {!useCurrentColor && fillType === 'gradient' && !hasParts && (
           <linearGradient id={gradId} x1={x1} y1={y1} x2={x2} y2={y2}>
             <stop offset="0%" stopColor={fillColor} />
             <stop offset="100%" stopColor={grad2} />
           </linearGradient>
-        </defs>
+        )}
+        {needsOuterClip && (
+          <clipPath id={clipId}>
+            <path d={pathD} clipRule="evenodd" />
+          </clipPath>
+        )}
+      </defs>
+
+      {hasParts ? (
+        <g opacity={opacity}>
+          {resolvedParts.map((part, idx) => (
+            <path
+              key={idx}
+              d={part.d}
+              fill={part.fill}
+              fillRule={part.fillRule}
+              stroke={part.stroke}
+              strokeWidth={part.strokeWidth}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              opacity={part.opacity}
+              clipPath={part.clipToOuter ? `url(#${clipId})` : undefined}
+            />
+          ))}
+        </g>
+      ) : (
+        <path
+          d={pathD}
+          fill={resolvedFill}
+          fillRule="evenodd"
+          stroke={!useCurrentColor && strokeWidth > 0 ? strokeColor : 'none'}
+          strokeWidth={!useCurrentColor && strokeWidth > 0 ? Math.max(1.5, strokeWidth * 0.85) : 0}
+          strokeLinejoin="round"
+          opacity={opacity}
+        />
       )}
-      <path
-        d={pathD}
-        fill={resolvedFill}
-        fillRule="evenodd"
-        stroke={!useCurrentColor && strokeWidth > 0 ? strokeColor : 'none'}
-        strokeWidth={!useCurrentColor && strokeWidth > 0 ? Math.max(1.5, strokeWidth * 0.85) : 0}
-        strokeLinejoin="round"
-        opacity={opacity}
-      />
     </svg>
   );
 };

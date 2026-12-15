@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Box, Grid, Image as ImageIcon, RotateCcw, Sliders, X } from 'lucide-react';
+import { Box, Grid, Image as ImageIcon, RotateCcw, Shuffle, Sliders, X } from 'lucide-react';
 import type {
   BreedingParams,
   CanvasElement,
@@ -14,10 +14,17 @@ import type {
 } from '../types/studio';
 import {
   BREED_MODES,
+  CLASSIC_BREED_MODES,
   DEFAULT_SHAPE_MODIFIERS,
   FRACTION_PRESETS,
+  MATH_BREED_MODES,
   OVERLAP_MODES,
 } from '../lib/geometryEngine';
+import {
+  DEFAULT_MULTI_PALETTE,
+  isAlgorithmicMode,
+  STUDIO_PALETTES,
+} from '../lib/mathCompositionEngine';
 import {
   buildGridOverlayPath,
   DEFAULT_EXTRUDE_3D,
@@ -134,11 +141,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
       <div className="flex-1 overflow-y-auto">
         {tab === 'breed' && (
           <>
-            {/* Auto-Applying Breeding Controls */}
+            {/* Auto-Applying Breeding & Mathematical Engine Controls */}
             <section className={`${pad} border-b border-neutral-200 dark:border-[#252A33] space-y-4`}>
               <div className="flex items-center justify-between">
                 <h2 className="text-xs font-semibold text-neutral-900 dark:text-neutral-100">
-                  Breeding Mode
+                  Classic Fusion
                 </h2>
                 <span className="text-[11px] text-neutral-500 dark:text-neutral-400">
                   Live auto-apply
@@ -146,7 +153,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               </div>
 
               <div className="grid grid-cols-3 gap-1.5">
-                {BREED_MODES.map((m) => (
+                {CLASSIC_BREED_MODES.map((m) => (
                   <button
                     key={m.id}
                     type="button"
@@ -163,7 +170,111 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 ))}
               </div>
 
-              <div className="space-y-3">
+              {/* Algorithmic & Mathematical Composition Engines */}
+              <div className="pt-2 border-t border-neutral-200/80 dark:border-[#252A33] space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-xs font-semibold text-neutral-900 dark:text-neutral-100">
+                    Algorithmic & Math Engines
+                  </h2>
+                  <button
+                    type="button"
+                    title="Mutate math variant and complexity"
+                    onClick={() =>
+                      onChangeBreeding({
+                        mathVariant: ((breeding.mathVariant || 0) + 1) % 6,
+                        mathOrder: 3 + Math.floor(Math.random() * 8),
+                      })
+                    }
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--accent)] hover:underline whitespace-nowrap"
+                  >
+                    <Shuffle className="w-3 h-3" />
+                    Mutate
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5">
+                  {MATH_BREED_MODES.map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      title={`${m.desc}${m.formula ? ` (${m.formula})` : ''}`}
+                      onClick={() => onChangeBreeding({ mode: m.id })}
+                      className={`px-2.5 py-1.5 text-xs font-medium rounded-md border text-left transition-colors whitespace-nowrap truncate ${
+                        breeding.mode === m.id
+                          ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                          : 'border-neutral-200 dark:border-[#252A33] text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-[#1A1E25]'
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+
+                {(() => {
+                  const activeMeta = BREED_MODES.find((m) => m.id === breeding.mode);
+                  if (!activeMeta) return null;
+                  return (
+                    <p className="text-[11px] text-neutral-500 dark:text-neutral-400 leading-relaxed">
+                      <span className="font-medium text-neutral-700 dark:text-neutral-300">
+                        {activeMeta.label}
+                      </span>
+                      {activeMeta.formula ? ` · ${activeMeta.formula}` : ''} — {activeMeta.desc}
+                    </p>
+                  );
+                })()}
+              </div>
+
+              <div className="space-y-3 pt-1">
+                {isAlgorithmicMode(breeding.mode) && (
+                  <>
+                    <div>
+                      <div className="flex items-center justify-between text-xs mb-1">
+                        <span className="text-neutral-600 dark:text-neutral-400">
+                          Math Order / Complexity
+                        </span>
+                        <span className="font-mono-num text-neutral-900 dark:text-neutral-100">
+                          {breeding.mathOrder || 6}
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={2}
+                        max={12}
+                        value={breeding.mathOrder || 6}
+                        onChange={(e) => onChangeBreeding({ mathOrder: Number(e.target.value) })}
+                        className="w-full studio-slider"
+                      />
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between text-xs mb-1.5">
+                        <span className="text-neutral-600 dark:text-neutral-400">
+                          Algorithm Pattern
+                        </span>
+                        <span className="font-mono-num text-neutral-900 dark:text-neutral-100">
+                          #{(breeding.mathVariant || 0) + 1}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-6 gap-1">
+                        {[0, 1, 2, 3, 4, 5].map((v) => (
+                          <button
+                            key={v}
+                            type="button"
+                            onClick={() => onChangeBreeding({ mathVariant: v })}
+                            className={`py-1 text-xs font-mono-num rounded border transition-colors ${
+                              (breeding.mathVariant || 0) === v
+                                ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] font-semibold'
+                                : 'border-neutral-200 dark:border-[#252A33] text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-[#1A1E25]'
+                            }`}
+                          >
+                            {v + 1}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </>
+                )}
+
                 <div>
                   <div className="flex items-center justify-between text-xs mb-1">
                     <span className="text-neutral-600 dark:text-neutral-400">Blend Ratio</span>
@@ -183,7 +294,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
                 <div>
                   <div className="flex items-center justify-between text-xs mb-1">
-                    <span className="text-neutral-600 dark:text-neutral-400">Parent B Rotation</span>
+                    <span className="text-neutral-600 dark:text-neutral-400">
+                      {isAlgorithmicMode(breeding.mode) ? 'Phase / Twist' : 'Parent B Rotation'}
+                    </span>
                     <span className="font-mono-num text-neutral-900 dark:text-neutral-100">
                       {breeding.rotationB}°
                     </span>
@@ -216,11 +329,17 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   />
                 </div>
 
-                {(breeding.mode === 'cutout' || breeding.mode === 'harmonic') && (
+                {(breeding.mode === 'cutout' ||
+                  breeding.mode === 'harmonic' ||
+                  isAlgorithmicMode(breeding.mode)) && (
                   <div>
                     <div className="flex items-center justify-between text-xs mb-1">
                       <span className="text-neutral-600 dark:text-neutral-400">
-                        {breeding.mode === 'cutout' ? 'Cutout Scale' : 'Harmonic Depth'}
+                        {breeding.mode === 'cutout'
+                          ? 'Cutout Scale'
+                          : breeding.mode === 'harmonic'
+                          ? 'Harmonic Depth'
+                          : 'Core / Inner Scale'}
                       </span>
                       <span className="font-mono-num text-neutral-900 dark:text-neutral-100">
                         {breeding.innerScale}%
@@ -237,27 +356,29 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   </div>
                 )}
 
-                <div>
-                  <span className="block text-xs text-neutral-600 dark:text-neutral-400 mb-1.5">
-                    Symmetry Folds
-                  </span>
-                  <div className="grid grid-cols-6 gap-1">
-                    {SYMMETRY_OPTIONS.map((f) => (
-                      <button
-                        key={f}
-                        type="button"
-                        onClick={() => onChangeBreeding({ symmetryFolds: f })}
-                        className={`py-1 text-xs font-mono-num rounded border transition-colors ${
-                          breeding.symmetryFolds === f
-                            ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] font-semibold'
-                            : 'border-neutral-200 dark:border-[#252A33] text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-[#1A1E25]'
-                        }`}
-                      >
-                        {f === 0 ? 'Off' : `${f}×`}
-                      </button>
-                    ))}
+                {!isAlgorithmicMode(breeding.mode) && (
+                  <div>
+                    <span className="block text-xs text-neutral-600 dark:text-neutral-400 mb-1.5">
+                      Symmetry Folds
+                    </span>
+                    <div className="grid grid-cols-6 gap-1">
+                      {SYMMETRY_OPTIONS.map((f) => (
+                        <button
+                          key={f}
+                          type="button"
+                          onClick={() => onChangeBreeding({ symmetryFolds: f })}
+                          className={`py-1 text-xs font-mono-num rounded border transition-colors ${
+                            breeding.symmetryFolds === f
+                              ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] font-semibold'
+                              : 'border-neutral-200 dark:border-[#252A33] text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-[#1A1E25]'
+                          }`}
+                        >
+                          {f === 0 ? 'Off' : `${f}×`}
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
             </section>
 
@@ -877,6 +998,95 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                       </div>
                     </div>
                   )}
+
+                  {/* Multi-Color Palette for Algorithmic & Modular Shapes */}
+                  <div className="pt-2.5 border-t border-neutral-200/80 dark:border-[#252A33] space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-medium text-neutral-700 dark:text-neutral-300">
+                        Multi-Color Palette
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onChangeStyle({
+                            multiColor: activeStyle.multiColor === false,
+                            palette: activeStyle.palette ?? DEFAULT_MULTI_PALETTE,
+                          })
+                        }
+                        className={`px-2 py-0.5 text-[11px] font-semibold rounded transition-colors ${
+                          activeStyle.multiColor !== false
+                            ? 'bg-[var(--accent)] text-white'
+                            : 'bg-neutral-100 dark:bg-[#1E232B] text-neutral-600 dark:text-neutral-400'
+                        }`}
+                      >
+                        {activeStyle.multiColor !== false ? 'Multi' : 'Mono'}
+                      </button>
+                    </div>
+
+                    {activeStyle.multiColor !== false && (
+                      <>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          {STUDIO_PALETTES.map((pal) => {
+                            const currPal = activeStyle.palette ?? DEFAULT_MULTI_PALETTE;
+                            const isCurrent = currPal[0] === pal.colors[0] && currPal[1] === pal.colors[1];
+                            return (
+                              <button
+                                key={pal.id}
+                                type="button"
+                                onClick={() =>
+                                  onChangeStyle({
+                                    multiColor: true,
+                                    palette: [...pal.colors],
+                                    fillColor: pal.colors[0],
+                                    gradientColor2: pal.colors[1],
+                                  })
+                                }
+                                className={`flex flex-col gap-1 p-1.5 rounded-md border text-left transition-colors ${
+                                  isCurrent
+                                    ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                                    : 'border-neutral-200 dark:border-[#252A33] hover:bg-neutral-50 dark:hover:bg-[#1A1E25]'
+                                }`}
+                              >
+                                <div className="flex items-center gap-0.5 w-full h-2.5 rounded-xs overflow-hidden">
+                                  {pal.colors.map((c, cIdx) => (
+                                    <span
+                                      key={cIdx}
+                                      className="flex-1 h-full"
+                                      style={{ backgroundColor: c }}
+                                    />
+                                  ))}
+                                </div>
+                                <span className="text-[10px] font-medium text-neutral-700 dark:text-neutral-300 truncate">
+                                  {pal.label}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        <div className="flex items-center justify-between gap-1.5 pt-0.5">
+                          {(activeStyle.palette ?? DEFAULT_MULTI_PALETTE).map((hex, idx) => (
+                            <input
+                              key={idx}
+                              type="color"
+                              value={hex}
+                              title={`Palette slot ${idx + 1}`}
+                              onChange={(e) => {
+                                const next = [...(activeStyle.palette ?? DEFAULT_MULTI_PALETTE)];
+                                next[idx] = e.target.value;
+                                onChangeStyle({
+                                  multiColor: true,
+                                  palette: next,
+                                  fillColor: idx === 0 ? e.target.value : activeStyle.fillColor,
+                                });
+                              }}
+                              className="w-8 h-6 rounded border border-neutral-300 dark:border-[#343B47] cursor-pointer bg-transparent"
+                            />
+                          ))}
+                        </div>
+                      </>
+                    )}
+                  </div>
                 </div>
               )}
 

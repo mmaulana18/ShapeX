@@ -23,6 +23,7 @@ import type {
   ShapeDNA,
 } from '../types/studio';
 import { generateConsistentBatch } from '../lib/geometryEngine';
+import { STUDIO_PALETTES } from '../lib/mathCompositionEngine';
 import {
   ARTBOARD_SIZE_OPTIONS,
   getBatchPerformanceLimits,
@@ -223,6 +224,41 @@ export const BatchSetView: React.FC<BatchSetViewProps> = ({
           </div>
 
           <div>
+            <span className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1.5">
+              Generator Engine
+            </span>
+            <div className="grid grid-cols-2 gap-1 p-1 bg-neutral-100 dark:bg-[#1A1E25] rounded-lg">
+              {(
+                [
+                  { id: 'element-sheet', label: 'Element Sheet' },
+                  { id: 'current', label: 'Active Engine' },
+                ] as const
+              ).map((scope) => {
+                const active = (config.algorithmScope ?? 'element-sheet') === scope.id;
+                return (
+                  <button
+                    key={scope.id}
+                    type="button"
+                    onClick={() => onChangeConfig({ algorithmScope: scope.id })}
+                    className={`py-1.5 px-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                      active
+                        ? 'bg-white dark:bg-[#252A33] text-neutral-900 dark:text-white shadow-xs'
+                        : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-200'
+                    }`}
+                  >
+                    {scope.label}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-1">
+              {(config.algorithmScope ?? 'element-sheet') === 'element-sheet'
+                ? 'Mixes Bauhaus, Rosette, Truchet, Superformula, Spirograph, Vortex, Stripes & Totem in one cohesive set.'
+                : 'Generates variations strictly using your active Canvas breeding algorithm.'}
+            </p>
+          </div>
+
+          <div>
             <div className="flex items-center justify-between text-xs mb-1">
               <span className="text-neutral-700 dark:text-neutral-300 font-medium">
                 Shape Variation
@@ -342,6 +378,26 @@ export const BatchSetView: React.FC<BatchSetViewProps> = ({
                 Add
               </button>
             )}
+          </div>
+          <div className="grid grid-cols-3 gap-1.5 pb-1">
+            {STUDIO_PALETTES.map((pal) => (
+              <button
+                key={pal.id}
+                type="button"
+                onClick={() => onChangeConfig({ palette: [...pal.colors] })}
+                className="flex flex-col gap-1 p-1.5 rounded-md border border-neutral-200 dark:border-[#252A33] hover:border-[var(--accent)] transition-colors text-left"
+                title={`Apply ${pal.label} palette`}
+              >
+                <div className="flex items-center gap-0.5 w-full h-2 rounded-xs overflow-hidden">
+                  {pal.colors.map((c, cIdx) => (
+                    <span key={cIdx} className="flex-1 h-full" style={{ backgroundColor: c }} />
+                  ))}
+                </div>
+                <span className="text-[10px] text-neutral-600 dark:text-neutral-400 truncate">
+                  {pal.label}
+                </span>
+              </button>
+            ))}
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             {config.palette.map((hex, idx) => (
@@ -555,7 +611,7 @@ export const BatchSetView: React.FC<BatchSetViewProps> = ({
 
                   <div className="mt-2 flex items-center justify-between gap-1">
                     <span className="text-[11px] font-medium text-neutral-700 dark:text-neutral-300 truncate">
-                      {item.name}
+                      {item.seedTag}
                     </span>
                     <Eye className="w-3 h-3 text-neutral-400 opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
                   </div>

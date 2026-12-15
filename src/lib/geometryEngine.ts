@@ -13,6 +13,11 @@ import type {
 } from '../types/studio';
 import { computeSafeWorkingDimensions } from './performanceGuard';
 import { applyGridConstraintToPoints, type Point2D } from './gridAnd3DEngine';
+import {
+  ALGORITHMIC_MODES,
+  buildAlgorithmicComposition,
+  isAlgorithmicMode,
+} from './mathCompositionEngine';
 
 /**
  * 120 angular samples cleanly divides by 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 24, 30
@@ -39,20 +44,47 @@ export const PRIMITIVE_CATALOG: PrimitiveMeta[] = [
   { type: 'star4', label: '4-Point Star', category: 'star', defaultSides: 4, defaultInnerRadius: 0.4 },
   { type: 'star5', label: '5-Point Star', category: 'star', defaultSides: 5, defaultInnerRadius: 0.44 },
   { type: 'star6', label: '6-Point Star', category: 'star', defaultSides: 6, defaultInnerRadius: 0.52 },
+  { type: 'sparkle', label: 'Astroid Spark', category: 'star', defaultSides: 4, defaultInnerRadius: 0.24 },
+  { type: 'scallop', label: 'Scallop Bloom', category: 'symbol', defaultSides: 10, defaultInnerRadius: 0.72 },
   { type: 'cross', label: 'Cross', category: 'symbol' },
   { type: 'capsule', label: 'Capsule', category: 'symbol' },
   { type: 'crescent', label: 'Crescent', category: 'symbol' },
   { type: 'clover', label: 'Clover', category: 'symbol', defaultSides: 4, defaultInnerRadius: 0.42 },
+  { type: 'heart', label: 'Heart', category: 'symbol' },
+  { type: 'arch', label: 'Arch', category: 'basic' },
+  { type: 'petal', label: 'Petal', category: 'symbol' },
+  { type: 'hourglass', label: 'Hourglass', category: 'symbol' },
 ];
 
-export const BREED_MODES: { id: BreedMode; label: string; desc: string }[] = [
-  { id: 'morph', label: 'Morph', desc: 'Smooth ratio interpolation between Parent A & B' },
-  { id: 'union', label: 'Union', desc: 'Outer compound silhouette combining both shapes' },
-  { id: 'intersect', label: 'Intersect', desc: 'Inner faceted geometric intersection core' },
-  { id: 'harmonic', label: 'Harmonic', desc: 'Angular frequency modulation and sharp crests' },
-  { id: 'symmetry', label: 'Symmetry', desc: 'Kaleidoscopic radial folds from both parents' },
-  { id: 'cutout', label: 'Cutout', desc: 'Parent A shell punched by Parent B inner cavity' },
+export interface BreedModeMeta {
+  id: BreedMode;
+  label: string;
+  desc: string;
+  group: 'classic' | 'algorithmic';
+  formula?: string;
+}
+
+export const BREED_MODES: BreedModeMeta[] = [
+  { id: 'morph', label: 'Morph', desc: 'Smooth ratio interpolation between Parent A & B', group: 'classic' },
+  { id: 'union', label: 'Union', desc: 'Outer compound silhouette combining both shapes', group: 'classic' },
+  { id: 'intersect', label: 'Intersect', desc: 'Inner faceted geometric intersection core', group: 'classic' },
+  { id: 'harmonic', label: 'Harmonic', desc: 'Angular frequency modulation and sharp crests', group: 'classic' },
+  { id: 'symmetry', label: 'Symmetry', desc: 'Kaleidoscopic radial folds from both parents', group: 'classic' },
+  { id: 'cutout', label: 'Cutout', desc: 'Parent A shell punched by Parent B inner cavity', group: 'classic' },
+  { id: 'bauhaus', label: 'Bauhaus', desc: 'Split color-blocks, diagonal quilts, and quarter-arc mosaics', group: 'algorithmic', formula: '2×2 / N×N Modular Split' },
+  { id: 'rosette', label: 'Rosette', desc: 'Radial petal blossoms, curved pinwheels, and star flowers', group: 'algorithmic', formula: 'θ_k = 2πk/N Radial Array' },
+  { id: 'truchet', label: 'Truchet', desc: 'Symmetric quarter-arc corner tiles & vesica lattices', group: 'algorithmic', formula: 'Truchet Quarter-Arc Tile' },
+  { id: 'superformula', label: 'Superformula', desc: 'Gielis superformula organic blooms & notched medallions', group: 'algorithmic', formula: '(|cos|ⁿ² + |sin|ⁿ³)^(-1/n₁)' },
+  { id: 'spirograph', label: 'Spirograph', desc: 'Hypotrochoid ribbon knots & Rhodonea rose petals', group: 'algorithmic', formula: 'Hypotrochoid · r = cos(kθ)' },
+  { id: 'vortex', label: 'Vortex', desc: 'Recursive rotated polygon spirals & concentric echo bands', group: 'algorithmic', formula: 'Recursive Scale & Twist' },
+  { id: 'phyllotaxis', label: 'Phyllotaxis', desc: 'Vogel golden-angle spiral (137.5°), dot grids & sunbursts', group: 'algorithmic', formula: 'θ = k·137.508°, r = c√k' },
+  { id: 'stripes', label: 'Stripes', desc: 'Concentric rainbow arches, masked bands & ray wedges', group: 'algorithmic', formula: 'Silhouette Clipping Mask' },
+  { id: 'totem', label: 'Totem', desc: 'Stacked architectural bowls & bilateral botanical symmetry', group: 'algorithmic', formula: 'Vertical Stack & Mirror' },
+  { id: 'lissajous', label: 'Lissajous', desc: 'Parametric harmonic ribbon knots with frequency ratios', group: 'algorithmic', formula: 'x=sin(at+δ), y=sin(bt)' },
 ];
+
+export const CLASSIC_BREED_MODES = BREED_MODES.filter((m) => m.group === 'classic');
+export const MATH_BREED_MODES = BREED_MODES.filter((m) => m.group === 'algorithmic');
 
 export const OVERLAP_MODES: { id: OverlapMode; label: string; desc: string }[] = [
   { id: 'normal', label: 'Normal', desc: 'Standard layer stacking' },
@@ -157,6 +189,59 @@ function cloverRadius(theta: number, lobes = 4, innerBase = 0.42): number {
   return innerBase + (0.98 - innerBase) * Math.pow(lobe, 0.72);
 }
 
+function sparkleRadius(theta: number, points = 4, innerBase = 0.24): number {
+  const safePts = Math.max(3, Math.min(12, Math.round(points)));
+  const wave = Math.abs(Math.cos((safePts * (theta + Math.PI / 2)) / 2));
+  return innerBase + (0.98 - innerBase) * Math.pow(wave, 2.4);
+}
+
+function scallopRadius(theta: number, lobes = 10, innerBase = 0.74): number {
+  const safeLobes = Math.max(5, Math.min(16, Math.round(lobes)));
+  const wave = 0.5 + 0.5 * Math.cos(safeLobes * theta);
+  return innerBase + (0.96 - innerBase) * Math.pow(wave, 0.65);
+}
+
+function heartRadius(theta: number): number {
+  // Polar approximation of a balanced graphic Bauhaus heart pointing down (+Y)
+  const a = theta + Math.PI / 2;
+  const sinA = Math.sin(a);
+  const cosA = Math.cos(a);
+  const base = 0.72 - 0.3 * cosA + 0.16 * Math.cos(2 * a) - 0.06 * Math.cos(3 * a);
+  const cleft = cosA > 0.6 ? Math.pow((cosA - 0.6) / 0.4, 1.5) * 0.34 : 0;
+  const tip = cosA < -0.55 ? Math.pow((-cosA - 0.55) / 0.45, 1.2) * 0.2 : 0;
+  const widthBoost = Math.abs(sinA) * 0.12;
+  return Math.max(0.24, Math.min(0.96, base - cleft + tip + widthBoost));
+}
+
+function archRadius(theta: number): number {
+  const cos = Math.cos(theta);
+  const sin = Math.sin(theta);
+  // Top semicircle (sin <= 0), bottom rectangle down to y = 0.92, |x| <= 0.72
+  if (sin <= 0) {
+    return 0.74;
+  }
+  const rSide = Math.abs(cos) > 1e-4 ? 0.74 / Math.abs(cos) : 99;
+  const rBot = sin > 1e-4 ? 0.92 / sin : 99;
+  return Math.min(0.98, Math.min(rSide, rBot));
+}
+
+function petalRadius(theta: number): number {
+  // Upright leaf / vesica piscis pointing vertically
+  const a = theta + Math.PI / 2;
+  const c = Math.abs(Math.cos(a));
+  const s = Math.abs(Math.sin(a));
+  const denom = Math.pow(s / 0.56, 1.6) + Math.pow(c / 0.96, 1.2);
+  return Math.max(0.22, Math.min(0.96, Math.pow(Math.max(0.1, denom), -0.65)));
+}
+
+function hourglassRadius(theta: number): number {
+  const absCos = Math.abs(Math.cos(theta));
+  const absSin = Math.abs(Math.sin(theta));
+  const pinch = 0.14 + 0.84 * Math.pow(absSin, 0.85);
+  const rBox = Math.min(absCos > 1e-4 ? 0.88 / absCos : 99, absSin > 1e-4 ? 0.92 / absSin : 99);
+  return Math.min(0.95, Math.min(rBox, pinch));
+}
+
 export function computePrimitiveRadii(
   type: PrimitiveType,
   sidesOverride?: number,
@@ -203,6 +288,12 @@ export function computePrimitiveRadii(
       case 'star6':
         r = starRadius(theta, sidesOverride ?? 6, innerRadiusOverride ?? 0.52, -Math.PI / 2) * 0.98;
         break;
+      case 'sparkle':
+        r = sparkleRadius(theta, sidesOverride ?? 4, innerRadiusOverride ?? 0.24);
+        break;
+      case 'scallop':
+        r = scallopRadius(theta, sidesOverride ?? 10, innerRadiusOverride ?? 0.72);
+        break;
       case 'cross':
         r = crossRadius(theta, innerRadiusOverride ? Math.max(0.16, Math.min(0.55, innerRadiusOverride * 0.7)) : 0.34) * 0.95;
         break;
@@ -214,6 +305,18 @@ export function computePrimitiveRadii(
         break;
       case 'clover':
         r = cloverRadius(theta, sidesOverride ?? 4, innerRadiusOverride ?? 0.42);
+        break;
+      case 'heart':
+        r = heartRadius(theta);
+        break;
+      case 'arch':
+        r = archRadius(theta);
+        break;
+      case 'petal':
+        r = petalRadius(theta);
+        break;
+      case 'hourglass':
+        r = hourglassRadius(theta);
         break;
     }
 
@@ -236,8 +339,16 @@ export function createPrimitiveShape(
   };
 
   const radii = computePrimitiveRadii(type, mergedModifiers.sides, mergedModifiers.innerRadius);
-  const defaultSmooth =
-    type === 'circle' || type === 'capsule' || type === 'crescent' || type === 'clover' ? 85 : 10;
+  const smoothTypes: PrimitiveType[] = [
+    'circle',
+    'capsule',
+    'crescent',
+    'clover',
+    'heart',
+    'petal',
+    'scallop',
+  ];
+  const defaultSmooth = smoothTypes.includes(type) ? 80 : type === 'arch' ? 28 : 10;
 
   return {
     id: `prim-${type}`,
@@ -357,8 +468,38 @@ export function breedShapes(
   params: BreedingParams,
   customId?: string
 ): ShapeDNA {
-  const n = CONTOUR_SAMPLES;
   const t = Math.max(0, Math.min(1, params.ratio / 100));
+  const nextGen = Math.max(parentA.generation, parentB.generation) + 1;
+  const shortA = parentA.name.replace(/^Gen\s*\d+\s*·\s*/i, '').slice(0, 14);
+  const shortB = parentB.name.replace(/^Gen\s*\d+\s*·\s*/i, '').slice(0, 14);
+
+  // Inherit fraction/aspect modifiers smoothly between Parent A and Parent B
+  const modA = parentA.modifiers ?? DEFAULT_SHAPE_MODIFIERS;
+  const modB = parentB.modifiers ?? DEFAULT_SHAPE_MODIFIERS;
+  const inheritedModifiers: ShapeModifiers = {
+    sweepAngle: Math.round(modA.sweepAngle * (1 - t) + modB.sweepAngle * t),
+    sliceOffset: Math.round(modA.sliceOffset * (1 - t) + modB.sliceOffset * t),
+    aspectX: Number((modA.aspectX * (1 - t) + modB.aspectX * t).toFixed(2)),
+    aspectY: Number((modA.aspectY * (1 - t) + modB.aspectY * t).toFixed(2)),
+  };
+
+  // Algorithmic & Mathematical Multi-Part Composition Engines
+  if (isAlgorithmicMode(params.mode)) {
+    const comp = buildAlgorithmicComposition(parentA, parentB, params);
+    return {
+      id: customId ?? `math-${params.mode}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      name: `${comp.algorithmTag} · ${shortA}`,
+      generation: nextGen,
+      lineage: `G${nextGen}: ${comp.algorithmTag} (${shortA} × ${shortB})`,
+      radii: comp.radii,
+      smoothing: params.smoothing,
+      modifiers: inheritedModifiers,
+      parts: comp.parts,
+      algorithmTag: comp.algorithmTag,
+    };
+  }
+
+  const n = CONTOUR_SAMPLES;
   const rawRadii = new Array<number>(n);
   let innerRadii: number[] | undefined;
   let innerScale: number | undefined;
@@ -451,20 +592,6 @@ export function breedShapes(
     innerRotation = (parentB.innerRotation ?? 0) + params.rotationB;
   }
 
-  // Inherit fraction/aspect modifiers smoothly between Parent A and Parent B
-  const modA = parentA.modifiers ?? DEFAULT_SHAPE_MODIFIERS;
-  const modB = parentB.modifiers ?? DEFAULT_SHAPE_MODIFIERS;
-  const inheritedModifiers: ShapeModifiers = {
-    sweepAngle: Math.round(modA.sweepAngle * (1 - t) + modB.sweepAngle * t),
-    sliceOffset: Math.round(modA.sliceOffset * (1 - t) + modB.sliceOffset * t),
-    aspectX: Number((modA.aspectX * (1 - t) + modB.aspectX * t).toFixed(2)),
-    aspectY: Number((modA.aspectY * (1 - t) + modB.aspectY * t).toFixed(2)),
-  };
-
-  const nextGen = Math.max(parentA.generation, parentB.generation) + 1;
-  const shortA = parentA.name.replace(/^Gen\s*\d+\s*·\s*/i, '').slice(0, 14);
-  const shortB = parentB.name.replace(/^Gen\s*\d+\s*·\s*/i, '').slice(0, 14);
-
   return {
     id: customId ?? `hybrid-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     name: `${shortA} × ${shortB}`,
@@ -476,6 +603,7 @@ export function breedShapes(
     innerRotation,
     smoothing: params.smoothing,
     modifiers: inheritedModifiers,
+    algorithmTag: params.mode.charAt(0).toUpperCase() + params.mode.slice(1),
   };
 }
 
@@ -649,11 +777,20 @@ export function generateConsistentBatch(
   const pool = partnerPool.length > 0 ? partnerPool : getAllPrimitiveShapes();
   const palette = config.palette.length > 0 ? config.palette : [baseStyle.fillColor];
   const intensity = Math.max(0.1, Math.min(1, config.variationIntensity / 100));
+  const useElementSheet = config.algorithmScope !== 'current';
 
-  const modePool: BreedMode[] =
-    intensity > 0.6
-      ? [baseBreeding.mode, 'morph', 'union', 'intersect', 'harmonic', 'symmetry', 'cutout']
-      : [baseBreeding.mode, 'morph', 'union', 'cutout'];
+  const classicPool: BreedMode[] = ['morph', 'union', 'intersect', 'harmonic', 'symmetry', 'cutout'];
+  const sheetPool: BreedMode[] = [
+    ...ALGORITHMIC_MODES,
+    'bauhaus',
+    'rosette',
+    'truchet',
+    'superformula',
+    'stripes',
+    'totem',
+    'cutout',
+    'symmetry',
+  ];
 
   const items: BatchItem[] = [];
 
@@ -663,18 +800,31 @@ export function generateConsistentBatch(
 
     let resultShape: ShapeDNA;
 
-    if (i === 0) {
+    if (i === 0 && !useElementSheet) {
       resultShape = {
         ...anchorShape,
         id: `batch-shape-${config.seed}-0`,
       };
     } else {
-      const mode =
-        rand() < 0.45 ? baseBreeding.mode : modePool[Math.floor(rand() * modePool.length)];
+      let mode: BreedMode;
+      if (useElementSheet) {
+        // Cycle cleanly across all mathematical engines so every sheet looks like an editorial symbol poster
+        mode = i < ALGORITHMIC_MODES.length
+          ? ALGORITHMIC_MODES[i]
+          : sheetPool[Math.floor(rand() * sheetPool.length)];
+      } else if (isAlgorithmicMode(baseBreeding.mode)) {
+        mode = baseBreeding.mode;
+      } else {
+        mode =
+          rand() < 0.55
+            ? baseBreeding.mode
+            : classicPool[Math.floor(rand() * classicPool.length)];
+      }
+
       const ratio = Math.round(
         Math.max(15, Math.min(85, baseBreeding.ratio + (rand() - 0.5) * 70 * intensity))
       );
-      const rotationB = Math.round(rand() * 12) * 30;
+      const rotationB = Math.round(rand() * 8) * 45;
       const symmetryOptions = [0, 3, 4, 5, 6, 8];
       const symmetryFolds =
         baseBreeding.symmetryFolds >= 3 && rand() < 0.7
@@ -683,8 +833,14 @@ export function generateConsistentBatch(
           ? symmetryOptions[Math.floor(rand() * symmetryOptions.length)]
           : 0;
 
+      const mathOrder = Math.max(
+        3,
+        Math.min(10, Math.round((baseBreeding.mathOrder || 6) + (rand() - 0.5) * 6 * intensity))
+      );
+      const mathVariant = (i + Math.floor(rand() * 6)) % 6;
+
       const gen1 = breedShapes(
-        anchorShape,
+        useElementSheet && i > 0 ? partnerA : anchorShape,
         partnerB,
         {
           mode,
@@ -692,15 +848,17 @@ export function generateConsistentBatch(
           rotationB,
           smoothing: Math.max(
             0,
-            Math.min(100, Math.round(baseBreeding.smoothing + (rand() - 0.5) * 24 * intensity))
+            Math.min(100, Math.round(baseBreeding.smoothing + (rand() - 0.5) * 30 * intensity))
           ),
           symmetryFolds,
-          innerScale: Math.round(32 + rand() * 34),
+          innerScale: Math.round(32 + rand() * 36),
+          mathOrder,
+          mathVariant,
         },
         `batch-g1-${config.seed}-${i}`
       );
 
-      if (intensity > 0.4 && rand() < 0.55) {
+      if (!isAlgorithmicMode(mode) && intensity > 0.4 && rand() < 0.5) {
         resultShape = breedShapes(
           gen1,
           partnerA,
@@ -711,6 +869,8 @@ export function generateConsistentBatch(
             smoothing: gen1.smoothing,
             symmetryFolds,
             innerScale: Math.round(30 + rand() * 30),
+            mathOrder,
+            mathVariant,
           },
           `batch-shape-${config.seed}-${i}`
         );
@@ -719,15 +879,24 @@ export function generateConsistentBatch(
       }
     }
 
-    const fillColor = palette[i % palette.length];
-    const gradColor2 = palette[(i + 1) % palette.length];
-    const rotation = i === 0 ? 0 : Math.floor(rand() * 8) * 45;
+    // Rotate the palette cleanly per item so every element in the set feels vivid & cohesive
+    const rotatedPalette = palette.map((_, pIdx) => palette[(pIdx + i) % palette.length]);
+    const fillColor = rotatedPalette[0];
+    const gradColor2 = rotatedPalette[1 % rotatedPalette.length];
+    const rotation =
+      isAlgorithmicMode(baseBreeding.mode) || useElementSheet
+        ? (i % 4 === 0 ? 0 : Math.floor(rand() * 4) * 90)
+        : i === 0
+        ? 0
+        : Math.floor(rand() * 8) * 45;
 
     const itemStyle: ElementStyle = {
       ...baseStyle,
       fillColor,
       gradientColor2: baseStyle.fillType === 'gradient' ? gradColor2 : baseStyle.gradientColor2,
       gradientAngle: (baseStyle.gradientAngle + i * 30) % 360,
+      multiColor: palette.length >= 2,
+      palette: rotatedPalette,
     };
 
     const padded = String(i + 1).padStart(3, '0');
@@ -739,7 +908,7 @@ export function generateConsistentBatch(
       style: itemStyle,
       rotation,
       excluded: false,
-      seedTag: `G${Math.max(1, resultShape.generation)}`,
+      seedTag: resultShape.algorithmTag || `G${Math.max(1, resultShape.generation)}`,
     });
   }
 

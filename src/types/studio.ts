@@ -12,7 +12,13 @@ export type PrimitiveType =
   | 'cross'
   | 'crescent'
   | 'capsule'
-  | 'clover';
+  | 'clover'
+  | 'heart'
+  | 'arch'
+  | 'petal'
+  | 'sparkle'
+  | 'hourglass'
+  | 'scallop';
 
 export type BreedMode =
   | 'morph'
@@ -20,7 +26,17 @@ export type BreedMode =
   | 'intersect'
   | 'harmonic'
   | 'symmetry'
-  | 'cutout';
+  | 'cutout'
+  | 'bauhaus'
+  | 'rosette'
+  | 'truchet'
+  | 'superformula'
+  | 'spirograph'
+  | 'vortex'
+  | 'phyllotaxis'
+  | 'stripes'
+  | 'totem'
+  | 'lissajous';
 
 export type OverlapMode =
   | 'normal'
@@ -112,6 +128,32 @@ export interface TransformEffectConfig {
   copies: number; // 0..24
 }
 
+export interface ShapePartPoint {
+  x: number; // normalized [-1..1]
+  y: number; // normalized [-1..1]
+}
+
+export interface ShapePartSpec {
+  /** Normalized 2D vertices in [-1..1] local unit space */
+  points: ShapePartPoint[];
+  /** Closed polygon vs open stroked path (arches, ribbons, vortex lines) */
+  closed: boolean;
+  /** Optional inner cutout contour (rendered evenodd) */
+  holePoints?: ShapePartPoint[];
+  /** Corner smoothing (0 = crisp geometric, 100 = smooth cubic curve) */
+  smoothing: number;
+  /** Color slot index (0..4) resolved against active multi-color palette */
+  colorSlot: number;
+  /** Fill, stroke, or both */
+  renderMode: 'fill' | 'stroke' | 'both';
+  /** Stroke thickness relative to shape radiusPx when renderMode uses stroke */
+  strokeRatio?: number;
+  /** Optional opacity override (0.1..1) */
+  opacity?: number;
+  /** Clip this part strictly inside the parent shape's outer silhouette */
+  clipToOuter?: boolean;
+}
+
 export interface ShapeDNA {
   id: string;
   name: string;
@@ -133,6 +175,10 @@ export interface ShapeDNA {
   sourceImageUrl?: string;
   /** Geometric derivatives: sides, fraction sweep (1/2, 1/3, 1/4), oval aspect stretch */
   modifiers?: ShapeModifiers;
+  /** Optional multi-part algorithmic/modular vector composition */
+  parts?: ShapePartSpec[];
+  /** Math algorithm label for display & metadata */
+  algorithmTag?: string;
 }
 
 export interface BreedingParams {
@@ -142,6 +188,10 @@ export interface BreedingParams {
   smoothing: number; // 0..100
   symmetryFolds: number; // 0 (off), 3, 4, 5, 6, 8
   innerScale: number; // 20..78
+  /** Algorithmic complexity / order (2..12: petals, grid NxN, vortex rings, frequency) */
+  mathOrder: number;
+  /** Deterministic mathematical sub-variant selector (0..7) */
+  mathVariant: number;
 }
 
 export interface ElementStyle {
@@ -152,6 +202,10 @@ export interface ElementStyle {
   strokeColor: string;
   strokeWidth: number; // 0..10
   opacity: number; // 0.1..1
+  /** Enable multi-color palette rendering for modular & algorithmic shapes */
+  multiColor?: boolean;
+  /** Curated 5-color palette used by multi-part algorithmic compositions */
+  palette?: string[];
 }
 
 export interface CanvasElement {
@@ -211,6 +265,8 @@ export interface BatchConfig {
   variationIntensity: number; // 0..100
   seed: number;
   packName: string;
+  /** Generate variations of current mode or a full multi-algorithm graphic element sheet */
+  algorithmScope?: 'current' | 'element-sheet';
 }
 
 export interface StudioPreset {

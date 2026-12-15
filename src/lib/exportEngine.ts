@@ -9,6 +9,7 @@ import type {
   ShapeDNA,
 } from '../types/studio';
 import { shapeToPoints, shapeToSvgPath } from './geometryEngine';
+import { resolveShapeParts } from './mathCompositionEngine';
 import {
   build3DExtrudeFaces,
   computeTransformInstances,
@@ -97,6 +98,50 @@ function renderSingleElementMarkup(
           .join('\n      ');
         const tfAttr = inst.svgTransform ? ` transform="${inst.svgTransform}"` : '';
         return `    <g${tfAttr}>${facePaths}</g>`;
+      })
+      .join('\n');
+
+    return {
+      markup: `  <g opacity="${el.style.opacity}">\n${copiesMarkup}\n  </g>`,
+      rawPathD: d,
+    };
+  }
+
+  // Multi-part algorithmic / Bauhaus composition (with Transform Effect copies)
+  if (el.shape.parts && el.shape.parts.length > 0 && !el.imageFillUrl && !overrideFill) {
+    const outerClipId = `outer-clip-${idx}`;
+    const resolvedBase = resolveShapeParts(
+      el.shape,
+      el.x,
+      el.y,
+      radiusPx,
+      el.rotation,
+      el.style,
+      gridMap,
+      sourceArtboardSize,
+      false,
+      1
+    );
+    if (resolvedBase.some((p) => p.clipToOuter)) {
+      defs.push(`<clipPath id="${outerClipId}"><path d="${d}" clip-rule="evenodd" /></clipPath>`);
+    }
+
+    const copiesMarkup = instances
+      .map((inst) => {
+        const tfAttr = inst.svgTransform ? ` transform="${inst.svgTransform}"` : '';
+        const partsMarkup = resolvedBase
+          .map((part) => {
+            const sw =
+              overrideStrokeWidth === 0
+                ? 0
+                : Number((part.strokeWidth * inst.strokeScale).toFixed(2));
+            const strokeVal = sw > 0 ? escapeAttr(part.stroke) : 'none';
+            const clipAttr = part.clipToOuter ? ` clip-path="url(#${outerClipId})"` : '';
+            const opAttr = part.opacity < 1 ? ` opacity="${part.opacity}"` : '';
+            return `<path d="${part.d}" fill="${escapeAttr(part.fill)}" fill-rule="${part.fillRule}" stroke="${strokeVal}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"${opAttr}${clipAttr} />`;
+          })
+          .join('\n      ');
+        return `    <g${tfAttr}>\n      ${partsMarkup}\n    </g>`;
       })
       .join('\n');
 
@@ -295,10 +340,53 @@ export function buildSingleShapeSvgString(
 ): string {
   const cx = artboardSize / 2;
   const cy = artboardSize / 2;
-  const radiusPx = artboardSize * 0.4;
+  const radiusPx = artboardSize * 0.42;
   const d = shapeToSvgPath(shape, cx, cy, radiusPx, rotation, gridMap, artboardSize);
 
   const defs: string[] = [];
+  const bgRect =
+    backgroundColor && backgroundColor !== 'transparent'
+      ? `  <rect width="${artboardSize}" height="${artboardSize}" fill="${escapeAttr(backgroundColor)}" />\n`
+      : '';
+
+  if (shape.parts && shape.parts.length > 0) {
+    const scaledStyle: ElementStyle = {
+      ...style,
+      strokeWidth:
+        style.strokeWidth > 0 ? Number(((style.strokeWidth / 120) * artboardSize).toFixed(2)) : 0,
+    };
+    const resolved = resolveShapeParts(
+      shape,
+      cx,
+      cy,
+      radiusPx,
+      rotation,
+      scaledStyle,
+      gridMap,
+      artboardSize,
+      false,
+      1
+    );
+    if (resolved.some((p) => p.clipToOuter)) {
+      defs.push(`<clipPath id="outer-clip"><path d="${d}" clip-rule="evenodd" /></clipPath>`);
+    }
+    const defsBlock = defs.length > 0 ? `  <defs>\n    ${defs.join('\n    ')}\n  </defs>\n` : '';
+    const partNodes = resolved
+      .map((part) => {
+        const clipAttr = part.clipToOuter ? ` clip-path="url(#outer-clip)"` : '';
+        const opAttr = part.opacity < 1 ? ` opacity="${part.opacity}"` : '';
+        return `    <path d="${part.d}" fill="${escapeAttr(part.fill)}" fill-rule="${part.fillRule}" stroke="${escapeAttr(part.stroke)}" stroke-width="${part.strokeWidth}" stroke-linecap="round" stroke-linejoin="round"${opAttr}${clipAttr} />`;
+      })
+      .join('\n');
+
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${artboardSize}" height="${artboardSize}" viewBox="0 0 ${artboardSize} ${artboardSize}">
+${defsBlock}${bgRect}  <g opacity="${style.opacity}">
+${partNodes}
+  </g>
+</svg>`;
+  }
+
   let fillAttr = style.fillColor;
   if (style.fillType === 'none') {
     fillAttr = 'none';
@@ -310,11 +398,6 @@ export function buildSingleShapeSvgString(
   const scaledStroke =
     style.strokeWidth > 0 ? Number(((style.strokeWidth / 120) * artboardSize).toFixed(2)) : 0;
   const strokeAttr = scaledStroke > 0 ? escapeAttr(style.strokeColor) : 'none';
-
-  const bgRect =
-    backgroundColor && backgroundColor !== 'transparent'
-      ? `  <rect width="${artboardSize}" height="${artboardSize}" fill="${escapeAttr(backgroundColor)}" />\n`
-      : '';
   const defsBlock = defs.length > 0 ? `  <defs>\n    ${defs.join('\n    ')}\n  </defs>\n` : '';
 
   return `<?xml version="1.0" encoding="UTF-8"?>

@@ -1,5 +1,6 @@
 import type { AppearanceSettings, StudioPreset } from '../types/studio';
 import { breedShapes, createPrimitiveShape } from './geometryEngine';
+import { STUDIO_PALETTES } from './mathCompositionEngine';
 
 const PRESETS_KEY = 'shapex_presets_v1';
 const APPEARANCE_KEY = 'shapex_appearance_v1';
@@ -35,6 +36,57 @@ export function createBuiltInPresets(): StudioPreset[] {
   const star5 = createPrimitiveShape('star5');
   const cross = createPrimitiveShape('cross');
   const diamond = createPrimitiveShape('diamond');
+  const petal = createPrimitiveShape('petal');
+  const sparkle = createPrimitiveShape('sparkle');
+
+  const bauhausPal = STUDIO_PALETTES[0].colors;
+  const nordicPal = STUDIO_PALETTES[1].colors;
+  const swissPal = STUDIO_PALETTES[2].colors;
+  const botanicalPal = STUDIO_PALETTES[3].colors;
+
+  const pBauhaus = {
+    mode: 'bauhaus' as const,
+    ratio: 48,
+    rotationB: 0,
+    smoothing: 20,
+    symmetryFolds: 0,
+    innerScale: 48,
+    mathOrder: 6,
+    mathVariant: 1,
+  };
+
+  const pRosette = {
+    mode: 'rosette' as const,
+    ratio: 52,
+    rotationB: 15,
+    smoothing: 70,
+    symmetryFolds: 0,
+    innerScale: 46,
+    mathOrder: 8,
+    mathVariant: 0,
+  };
+
+  const pTruchet = {
+    mode: 'truchet' as const,
+    ratio: 45,
+    rotationB: 0,
+    smoothing: 55,
+    symmetryFolds: 0,
+    innerScale: 42,
+    mathOrder: 6,
+    mathVariant: 0,
+  };
+
+  const pSuper = {
+    mode: 'superformula' as const,
+    ratio: 54,
+    rotationB: 30,
+    smoothing: 68,
+    symmetryFolds: 0,
+    innerScale: 52,
+    mathOrder: 6,
+    mathVariant: 0,
+  };
 
   const p1Breeding = {
     mode: 'morph' as const,
@@ -43,6 +95,8 @@ export function createBuiltInPresets(): StudioPreset[] {
     smoothing: 58,
     symmetryFolds: 0,
     innerScale: 45,
+    mathOrder: 6,
+    mathVariant: 0,
   };
 
   const p2Breeding = {
@@ -52,6 +106,8 @@ export function createBuiltInPresets(): StudioPreset[] {
     smoothing: 14,
     symmetryFolds: 0,
     innerScale: 48,
+    mathOrder: 6,
+    mathVariant: 0,
   };
 
   const p3Breeding = {
@@ -61,18 +117,114 @@ export function createBuiltInPresets(): StudioPreset[] {
     smoothing: 72,
     symmetryFolds: 6,
     innerScale: 44,
+    mathOrder: 6,
+    mathVariant: 0,
   };
 
   const p4Breeding = {
-    mode: 'harmonic' as const,
-    ratio: 55,
-    rotationB: 15,
-    smoothing: 20,
-    symmetryFolds: 4,
-    innerScale: 52,
+    mode: 'vortex' as const,
+    ratio: 44,
+    rotationB: 20,
+    smoothing: 15,
+    symmetryFolds: 0,
+    innerScale: 45,
+    mathOrder: 7,
+    mathVariant: 0,
   };
 
   return [
+    {
+      id: 'builtin-bauhaus-quilt',
+      name: 'Bauhaus Pop Quilt',
+      description: 'Diagonal 2×2 modular color-block quilt crossing Circle × Triangle.',
+      createdAt: 1700000008000,
+      isBuiltIn: true,
+      breeding: pBauhaus,
+      style: {
+        fillType: 'solid',
+        fillColor: bauhausPal[0],
+        gradientColor2: bauhausPal[1],
+        gradientAngle: 135,
+        strokeColor: '#0F172A',
+        strokeWidth: 0,
+        opacity: 1,
+        multiColor: true,
+        palette: [...bauhausPal],
+      },
+      artboardSize: 120,
+      artboardBg: 'transparent',
+      palette: [...bauhausPal],
+      sampleShape: breedShapes(circle, triangle, pBauhaus, 'preset-sample-bauhaus'),
+    },
+    {
+      id: 'builtin-botanical-rosette',
+      name: 'Botanical Rosette',
+      description: '8-petal radial blossom with layered contrasting core from Petal × Circle.',
+      createdAt: 1700000007000,
+      isBuiltIn: true,
+      breeding: pRosette,
+      style: {
+        fillType: 'solid',
+        fillColor: botanicalPal[0],
+        gradientColor2: botanicalPal[2],
+        gradientAngle: 120,
+        strokeColor: '#0F172A',
+        strokeWidth: 0,
+        opacity: 1,
+        multiColor: true,
+        palette: [...botanicalPal],
+      },
+      artboardSize: 120,
+      artboardBg: 'transparent',
+      palette: [...botanicalPal],
+      sampleShape: breedShapes(petal, circle, pRosette, 'preset-sample-rosette'),
+    },
+    {
+      id: 'builtin-truchet-arcs',
+      name: 'Truchet Arc Tile',
+      description: 'Symmetric 4-corner quarter-arc lattice framing a central Sparkle emblem.',
+      createdAt: 1700000006000,
+      isBuiltIn: true,
+      breeding: pTruchet,
+      style: {
+        fillType: 'solid',
+        fillColor: swissPal[2],
+        gradientColor2: swissPal[1],
+        gradientAngle: 90,
+        strokeColor: '#18181B',
+        strokeWidth: 0,
+        opacity: 1,
+        multiColor: true,
+        palette: [...swissPal],
+      },
+      artboardSize: 120,
+      artboardBg: 'transparent',
+      palette: [...swissPal],
+      sampleShape: breedShapes(circle, sparkle, pTruchet, 'preset-sample-truchet'),
+    },
+    {
+      id: 'builtin-superformula',
+      name: 'Gielis Superformula',
+      description: 'Parametric superformula blossom modulated by 5-Point Star × Circle.',
+      createdAt: 1700000005000,
+      isBuiltIn: true,
+      breeding: pSuper,
+      style: {
+        fillType: 'solid',
+        fillColor: nordicPal[0],
+        gradientColor2: nordicPal[3],
+        gradientAngle: 135,
+        strokeColor: '#0F172A',
+        strokeWidth: 0,
+        opacity: 1,
+        multiColor: true,
+        palette: [...nordicPal],
+      },
+      artboardSize: 120,
+      artboardBg: 'transparent',
+      palette: [...nordicPal],
+      sampleShape: breedShapes(star5, circle, pSuper, 'preset-sample-super'),
+    },
     {
       id: 'builtin-minimalis',
       name: 'Minimalist Geometry',
@@ -137,24 +289,26 @@ export function createBuiltInPresets(): StudioPreset[] {
       sampleShape: breedShapes(star5, circle, p3Breeding, 'preset-sample-3'),
     },
     {
-      id: 'builtin-garis',
-      name: 'Technical Linework',
-      description: 'Pure outline geometry crossing Cross × Triangle for wireframe UI symbols.',
+      id: 'builtin-vortex',
+      name: 'Kinetic Vortex Spiral',
+      description: 'Recursive twisted wireframe tunnel generated from Cross × Triangle.',
       createdAt: 1700000004000,
       isBuiltIn: true,
       breeding: p4Breeding,
       style: {
-        fillType: 'none',
-        fillColor: '#D97706',
-        gradientColor2: '#F59E0B',
+        fillType: 'solid',
+        fillColor: '#1D5BD6',
+        gradientColor2: '#F4C414',
         gradientAngle: 45,
-        strokeColor: '#D97706',
-        strokeWidth: 3.5,
+        strokeColor: '#1D5BD6',
+        strokeWidth: 0,
         opacity: 1,
+        multiColor: true,
+        palette: [...bauhausPal],
       },
       artboardSize: 120,
       artboardBg: 'transparent',
-      palette: ['#D97706', '#EA580C', '#B45309', '#92400E'],
+      palette: [...bauhausPal],
       sampleShape: breedShapes(cross, triangle, p4Breeding, 'preset-sample-4'),
     },
   ];
