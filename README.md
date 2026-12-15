@@ -8,7 +8,7 @@ Proyek ini sudah dikonfigurasi untuk langsung berjalan di domain gratis GitHub (
 
 ### Langkah Push & Aktivasi:
 
-1. Buat repository baru di GitHub (misalnya `shapex`).
+1. Buat repository baru di GitHub dengan visibilitas **Public** (GitHub Pages gratis mewajibkan repo Public).
 2. Push kode ini ke repository Anda:
    ```bash
    git init
