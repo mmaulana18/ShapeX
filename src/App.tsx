@@ -69,6 +69,7 @@ const INITIAL_STYLE: ElementStyle = {
   opacity: 1,
   multiColor: true,
   palette: [...DEFAULT_MULTI_PALETTE],
+  maxColors: 5,
 };
 
 export default function App() {
@@ -160,6 +161,7 @@ export default function App() {
     seed: 1042,
     packName: 'shapex-elements',
     algorithmScope: 'element-sheet',
+    maxColors: 5,
   });
 
   // Saved User Presets
@@ -439,6 +441,7 @@ export default function App() {
       rotationB: Math.floor(Math.random() * 8) * 45,
       mathOrder: 3 + Math.floor(Math.random() * 8),
       mathVariant: Math.floor(Math.random() * 6),
+      mathSeed: Math.floor(Math.random() * 999999) + 1,
     };
     setParentA(a);
     setParentB(b);

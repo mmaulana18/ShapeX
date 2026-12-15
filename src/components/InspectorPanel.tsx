@@ -178,11 +178,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   </h2>
                   <button
                     type="button"
-                    title="Mutate math variant and complexity"
+                    title="Mutate math structure, variant, and complexity"
                     onClick={() =>
                       onChangeBreeding({
                         mathVariant: ((breeding.mathVariant || 0) + 1) % 6,
                         mathOrder: 3 + Math.floor(Math.random() * 8),
+                        mathSeed: Math.floor(Math.random() * 999999) + 1,
                       })
                     }
                     className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--accent)] hover:underline whitespace-nowrap"
@@ -463,28 +464,48 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                     <div className="flex items-center justify-between text-xs mb-1">
                       <span className="text-neutral-600 dark:text-neutral-400">Constraint Snap</span>
                       <span className="font-mono-num text-neutral-900 dark:text-neutral-100">
-                        {gridMap.strength}%
+                        {gridMap.pixelPerfect ? '100% (Locked)' : `${gridMap.strength}%`}
                       </span>
                     </div>
                     <input
                       type="range"
                       min={10}
                       max={100}
-                      value={gridMap.strength}
+                      disabled={Boolean(gridMap.pixelPerfect)}
+                      value={gridMap.pixelPerfect ? 100 : gridMap.strength}
                       onChange={(e) => onChangeGridMap({ strength: Number(e.target.value) })}
-                      className="w-full studio-slider"
+                      className="w-full studio-slider disabled:opacity-45"
                     />
                   </div>
 
-                  <label className="flex items-center justify-between text-xs text-neutral-600 dark:text-neutral-400 cursor-pointer">
-                    <span>Show Blueprint Overlay</span>
-                    <input
-                      type="checkbox"
-                      checked={gridMap.showOverlay}
-                      onChange={(e) => onChangeGridMap({ showOverlay: e.target.checked })}
-                      className="accent-[var(--accent)] rounded"
-                    />
-                  </label>
+                  <div className="space-y-2 pt-0.5">
+                    <label className="flex items-start justify-between gap-2 text-xs text-neutral-700 dark:text-neutral-300 cursor-pointer p-2 rounded-lg border border-neutral-200 dark:border-[#252A33] bg-neutral-50/70 dark:bg-[#181C23]">
+                      <span className="flex flex-col">
+                        <span className="font-medium text-neutral-900 dark:text-neutral-100">
+                          Pixel Perfect
+                        </span>
+                        <span className="text-[10px] text-neutral-500 dark:text-neutral-400 leading-snug mt-0.5">
+                          Snap to nearest grid cell, half-cell fill, or crisp 45° diagonal edge.
+                        </span>
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={Boolean(gridMap.pixelPerfect)}
+                        onChange={(e) => onChangeGridMap({ pixelPerfect: e.target.checked })}
+                        className="accent-[var(--accent)] rounded mt-0.5 shrink-0"
+                      />
+                    </label>
+
+                    <label className="flex items-center justify-between text-xs text-neutral-600 dark:text-neutral-400 cursor-pointer">
+                      <span>Show Blueprint Overlay</span>
+                      <input
+                        type="checkbox"
+                        checked={gridMap.showOverlay}
+                        onChange={(e) => onChangeGridMap({ showOverlay: e.target.checked })}
+                        className="accent-[var(--accent)] rounded"
+                      />
+                    </label>
+                  </div>
                 </div>
               )}
             </section>
@@ -1025,6 +1046,42 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
                     {activeStyle.multiColor !== false && (
                       <>
+                        {/* Max Colors Limiter (1 to 5 colors) */}
+                        <div>
+                          <div className="flex items-center justify-between text-[11px] mb-1">
+                            <span className="text-neutral-600 dark:text-neutral-400">
+                              Max Colors
+                            </span>
+                            <span className="font-mono-num text-neutral-900 dark:text-neutral-100">
+                              {Math.max(1, Math.min(5, activeStyle.maxColors ?? 5))} / 5
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-5 gap-1">
+                            {[1, 2, 3, 4, 5].map((count) => {
+                              const currentMax = Math.max(1, Math.min(5, activeStyle.maxColors ?? 5));
+                              return (
+                                <button
+                                  key={count}
+                                  type="button"
+                                  onClick={() =>
+                                    onChangeStyle({
+                                      maxColors: count,
+                                      multiColor: true,
+                                    })
+                                  }
+                                  className={`py-1 text-xs font-mono-num rounded border transition-colors ${
+                                    currentMax === count
+                                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] font-semibold'
+                                      : 'border-neutral-200 dark:border-[#252A33] text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-[#1A1E25]'
+                                  }`}
+                                >
+                                  {count}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
                         <div className="grid grid-cols-2 gap-1.5">
                           {STUDIO_PALETTES.map((pal) => {
                             const currPal = activeStyle.palette ?? DEFAULT_MULTI_PALETTE;
@@ -1036,7 +1093,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                 onClick={() =>
                                   onChangeStyle({
                                     multiColor: true,
-                                    palette: [...pal.colors],
+                                    palette: [...pal.colors.slice(0, 5)],
                                     fillColor: pal.colors[0],
                                     gradientColor2: pal.colors[1],
                                   })
@@ -1048,7 +1105,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                                 }`}
                               >
                                 <div className="flex items-center gap-0.5 w-full h-2.5 rounded-xs overflow-hidden">
-                                  {pal.colors.map((c, cIdx) => (
+                                  {pal.colors.slice(0, 5).map((c, cIdx) => (
                                     <span
                                       key={cIdx}
                                       className="flex-1 h-full"
@@ -1065,24 +1122,34 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                         </div>
 
                         <div className="flex items-center justify-between gap-1.5 pt-0.5">
-                          {(activeStyle.palette ?? DEFAULT_MULTI_PALETTE).map((hex, idx) => (
-                            <input
-                              key={idx}
-                              type="color"
-                              value={hex}
-                              title={`Palette slot ${idx + 1}`}
-                              onChange={(e) => {
-                                const next = [...(activeStyle.palette ?? DEFAULT_MULTI_PALETTE)];
-                                next[idx] = e.target.value;
-                                onChangeStyle({
-                                  multiColor: true,
-                                  palette: next,
-                                  fillColor: idx === 0 ? e.target.value : activeStyle.fillColor,
-                                });
-                              }}
-                              className="w-8 h-6 rounded border border-neutral-300 dark:border-[#343B47] cursor-pointer bg-transparent"
-                            />
-                          ))}
+                          {(activeStyle.palette ?? DEFAULT_MULTI_PALETTE).slice(0, 5).map((hex, idx) => {
+                            const currentMax = Math.max(1, Math.min(5, activeStyle.maxColors ?? 5));
+                            const isActiveSlot = idx < currentMax;
+                            return (
+                              <input
+                                key={idx}
+                                type="color"
+                                value={hex}
+                                title={
+                                  isActiveSlot
+                                    ? `Active color slot ${idx + 1}`
+                                    : `Slot ${idx + 1} (inactive — raise Max Colors to enable)`
+                                }
+                                onChange={(e) => {
+                                  const next = [...(activeStyle.palette ?? DEFAULT_MULTI_PALETTE)].slice(0, 5);
+                                  next[idx] = e.target.value;
+                                  onChangeStyle({
+                                    multiColor: true,
+                                    palette: next,
+                                    fillColor: idx === 0 ? e.target.value : activeStyle.fillColor,
+                                  });
+                                }}
+                                className={`w-8 h-6 rounded border border-neutral-300 dark:border-[#343B47] cursor-pointer bg-transparent transition-opacity ${
+                                  isActiveSlot ? 'opacity-100' : 'opacity-30'
+                                }`}
+                              />
+                            );
+                          })}
                         </div>
                       </>
                     )}

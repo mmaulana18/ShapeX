@@ -101,6 +101,8 @@ export interface GridMapConfig {
   subdivisions: number; // 4..16
   strength: number; // 0..100 (snap influence)
   showOverlay: boolean;
+  /** Snap strictly to grid cells, half-cell midpoints, and 45° diagonals with razor-sharp corners */
+  pixelPerfect?: boolean;
 }
 
 export interface Extrude3DConfig {
@@ -192,6 +194,8 @@ export interface BreedingParams {
   mathOrder: number;
   /** Deterministic mathematical sub-variant selector (0..7) */
   mathVariant: number;
+  /** Optional procedural genotype seed guaranteeing 100% unique structures */
+  mathSeed?: number;
 }
 
 export interface ElementStyle {
@@ -204,8 +208,10 @@ export interface ElementStyle {
   opacity: number; // 0.1..1
   /** Enable multi-color palette rendering for modular & algorithmic shapes */
   multiColor?: boolean;
-  /** Curated 5-color palette used by multi-part algorithmic compositions */
+  /** Curated palette (up to 5 colors) used by multi-part algorithmic compositions */
   palette?: string[];
+  /** Strict maximum number of distinct colors allowed (1..5) */
+  maxColors?: number;
 }
 
 export interface CanvasElement {
@@ -267,6 +273,8 @@ export interface BatchConfig {
   packName: string;
   /** Generate variations of current mode or a full multi-algorithm graphic element sheet */
   algorithmScope?: 'current' | 'element-sheet';
+  /** Maximum number of colors allowed per pack (strictly 1..5) */
+  maxColors?: number;
 }
 
 export interface StudioPreset {

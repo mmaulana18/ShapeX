@@ -35,6 +35,7 @@ export const DEFAULT_GRID_MAP: GridMapConfig = {
   subdivisions: 8,
   strength: 85,
   showOverlay: true,
+  pixelPerfect: false,
 };
 
 export const DEFAULT_EXTRUDE_3D: Extrude3DConfig = {
@@ -99,25 +100,161 @@ function snapToStops(v: number, stops: number[]): number {
 }
 
 /**
+ * Pixel-Perfect Grid Quantization:
+ * Snaps normalized [-1, 1] vertices onto exact grid cell corners OR exact half-cell midpoints
+ * (allowing crisp full-cell and half-cell horizontal/vertical fills), then enforces strict
+ * octilinear edge transitions (0°, 90°, or exact 45° diagonal cuts across cells) and removes
+ * redundant collinear/duplicate points.
+ */
+function applyPixelPerfectOctilinear(
+  normPts: Point2D[],
+  subdivisions: number,
+  closed = true
+): Point2D[] {
+  if (normPts.length < 2) return normPts;
+
+  const n = Math.max(4, Math.min(16, subdivisions));
+  // Each cell has width `2 / n`; half-cell resolution is `1 / n` -> integer lattice [-n..n]
+  const halfCellStep = 1 / n;
+
+  // Step 1: Quantize each vertex to nearest full-cell or half-cell node
+  const snappedGrid: { u: number; v: number }[] = [];
+  for (const p of normPts) {
+    const u = Math.max(-n, Math.min(n, Math.round(p.x / halfCellStep)));
+    const v = Math.max(-n, Math.min(n, Math.round(p.y / halfCellStep)));
+    const prev = snappedGrid[snappedGrid.length - 1];
+    if (!prev || prev.u !== u || prev.v !== v) {
+      snappedGrid.push({ u, v });
+    }
+  }
+
+  if (closed && snappedGrid.length > 1) {
+    const first = snappedGrid[0];
+    const last = snappedGrid[snappedGrid.length - 1];
+    if (first.u === last.u && first.v === last.v) {
+      snappedGrid.pop();
+    }
+  }
+
+  if (snappedGrid.length < 2) {
+    return snappedGrid.map((g) => ({ x: g.u * halfCellStep, y: g.v * halfCellStep }));
+  }
+
+  // Step 2: Enforce strict 0° / 90° / 45° octilinear edges between consecutive grid vertices.
+  // Any oblique jump (|du| != |dv|, both nonzero) is decomposed into a 45° diagonal leg
+  // plus an orthogonal grid/half-cell leg, choosing the elbow closest to the outer silhouette.
+  const octilinear: { u: number; v: number }[] = [];
+  const count = snappedGrid.length;
+  const segCount = closed ? count : count - 1;
+
+  for (let i = 0; i < segCount; i++) {
+    const a = snappedGrid[i];
+    const b = snappedGrid[(i + 1) % count];
+    octilinear.push(a);
+
+    const du = b.u - a.u;
+    const dv = b.v - a.v;
+    const adu = Math.abs(du);
+    const adv = Math.abs(dv);
+
+    if (adu > 0 && adv > 0 && adu !== adv) {
+      const diag = Math.min(adu, adv);
+      const su = Math.sign(du);
+      const sv = Math.sign(dv);
+
+      // Two valid octilinear elbows: diagonal-first vs orthogonal-first
+      const elbow1 = { u: a.u + su * diag, v: a.v + sv * diag };
+      const elbow2 = { u: b.u - su * diag, v: b.v - sv * diag };
+
+      // Pick the elbow that preserves fuller outward geometric volume (larger radius from origin)
+      const r1 = elbow1.u * elbow1.u + elbow1.v * elbow1.v;
+      const r2 = elbow2.u * elbow2.u + elbow2.v * elbow2.v;
+      const chosen = r1 >= r2 ? elbow1 : elbow2;
+
+      if (
+        (chosen.u !== a.u || chosen.v !== a.v) &&
+        (chosen.u !== b.u || chosen.v !== b.v)
+      ) {
+        octilinear.push(chosen);
+      }
+    }
+  }
+
+  if (!closed) {
+    octilinear.push(snappedGrid[count - 1]);
+  }
+
+  // Step 3: Simplify collinear consecutive segments & duplicate vertices
+  const deduped: { u: number; v: number }[] = [];
+  for (const pt of octilinear) {
+    const prev = deduped[deduped.length - 1];
+    if (!prev || prev.u !== pt.u || prev.v !== pt.v) {
+      deduped.push(pt);
+    }
+  }
+  if (closed && deduped.length > 2) {
+    const first = deduped[0];
+    const last = deduped[deduped.length - 1];
+    if (first.u === last.u && first.v === last.v) {
+      deduped.pop();
+    }
+  }
+
+  if (deduped.length < 3) {
+    return deduped.map((g) => ({ x: g.u * halfCellStep, y: g.v * halfCellStep }));
+  }
+
+  const simplified: { u: number; v: number }[] = [];
+  const m = deduped.length;
+  for (let i = 0; i < m; i++) {
+    if (!closed && (i === 0 || i === m - 1)) {
+      simplified.push(deduped[i]);
+      continue;
+    }
+    const prev = deduped[(i - 1 + m) % m];
+    const curr = deduped[i];
+    const next = deduped[(i + 1) % m];
+    const d1u = curr.u - prev.u;
+    const d1v = curr.v - prev.v;
+    const d2u = next.u - curr.u;
+    const d2v = next.v - curr.v;
+    // Cross product === 0 and same direction => collinear redundant point
+    const cross = d1u * d2v - d1v * d2u;
+    const dot = d1u * d2u + d1v * d2v;
+    if (cross === 0 && dot > 0) continue;
+    simplified.push(curr);
+  }
+
+  const finalPts = simplified.length >= (closed ? 3 : 2) ? simplified : deduped;
+  return finalPts.map((g) => ({
+    x: Math.max(-1, Math.min(1, g.u * halfCellStep)),
+    y: Math.max(-1, Math.min(1, g.v * halfCellStep)),
+  }));
+}
+
+/**
  * Constrains a shape's 2D contour points directly onto the selected geometric Grid Map.
  * Points are mapped into normalized [-1, 1] artboard space, snapped to grid intersections,
  * and blended smoothly using `grid.strength`.
+ * When `grid.pixelPerfect` is enabled, vertices quantize strictly onto grid lines,
+ * half-cell midpoints, and exact 45° diagonal cuts.
  */
 export function applyGridConstraintToPoints(
   points: Point2D[],
   cx: number,
   cy: number,
   halfExtent: number,
-  grid: GridMapConfig
+  grid: GridMapConfig,
+  closed = true
 ): Point2D[] {
-  if (!grid.enabled || grid.strength <= 0 || halfExtent <= 0) return points;
+  if (!grid.enabled || (!grid.pixelPerfect && grid.strength <= 0) || halfExtent <= 0) return points;
 
-  const t = Math.max(0, Math.min(1, grid.strength / 100));
+  const t = grid.pixelPerfect ? 1 : Math.max(0, Math.min(1, grid.strength / 100));
   const n = Math.max(4, Math.min(16, grid.subdivisions));
   const step = 2 / n;
   const goldenStops = grid.type === 'golden' ? getGoldenStops(n) : [];
 
-  return points.map((pt) => {
+  const normSnapped: Point2D[] = points.map((pt) => {
     const nx = (pt.x - cx) / halfExtent;
     const ny = (pt.y - cy) / halfExtent;
     let sx = nx;
@@ -125,8 +262,9 @@ export function applyGridConstraintToPoints(
 
     switch (grid.type) {
       case 'square': {
-        sx = Math.round(nx / step) * step;
-        sy = Math.round(ny / step) * step;
+        const snapStep = grid.pixelPerfect ? step / 2 : step;
+        sx = Math.round(nx / snapStep) * snapStep;
+        sy = Math.round(ny / snapStep) * snapStep;
         break;
       }
       case 'polar': {
@@ -156,7 +294,7 @@ export function applyGridConstraintToPoints(
         const invSqrt2 = Math.SQRT1_2;
         const rx = (nx + ny) * invSqrt2;
         const ry = (-nx + ny) * invSqrt2;
-        const dStep = (2 / n) * Math.SQRT2 * 0.72;
+        const dStep = (2 / n) * Math.SQRT2 * (grid.pixelPerfect ? 0.5 : 0.72);
         const srx = Math.round(rx / dStep) * dStep;
         const sry = Math.round(ry / dStep) * dStep;
         sx = (srx - sry) * invSqrt2;
@@ -216,10 +354,19 @@ export function applyGridConstraintToPoints(
     sy = Math.max(-1, Math.min(1, sy));
 
     return {
-      x: cx + lerp(nx, sx, t) * halfExtent,
-      y: cy + lerp(ny, sy, t) * halfExtent,
+      x: lerp(nx, sx, t),
+      y: lerp(ny, sy, t),
     };
   });
+
+  const finalNorm = grid.pixelPerfect
+    ? applyPixelPerfectOctilinear(normSnapped, n, closed)
+    : normSnapped;
+
+  return finalNorm.map((p) => ({
+    x: cx + p.x * halfExtent,
+    y: cy + p.y * halfExtent,
+  }));
 }
 
 /**
@@ -247,6 +394,18 @@ export function buildGridOverlayPath(grid: GridMapConfig, size: number): string 
         const p = pad + i * step;
         parts.push(`M ${fmt(p)} ${fmt(pad)} V ${fmt(size - pad)}`);
         parts.push(`M ${fmt(pad)} ${fmt(p)} H ${fmt(size - pad)}`);
+      }
+      // Subtle half-cell crosshair ticks when Pixel Perfect is active
+      if (grid.pixelPerfect) {
+        const tick = Math.min(step * 0.14, size * 0.015);
+        for (let gy = 0; gy < n; gy++) {
+          for (let gx = 0; gx < n; gx++) {
+            const mx = pad + (gx + 0.5) * step;
+            const my = pad + (gy + 0.5) * step;
+            parts.push(`M ${fmt(mx - tick)} ${fmt(my)} H ${fmt(mx + tick)}`);
+            parts.push(`M ${fmt(mx)} ${fmt(my - tick)} V ${fmt(my + tick)}`);
+          }
+        }
       }
       break;
     }

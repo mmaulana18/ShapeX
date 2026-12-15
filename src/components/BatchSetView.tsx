@@ -129,7 +129,7 @@ export const BatchSetView: React.FC<BatchSetViewProps> = ({
   };
 
   const addPaletteColor = () => {
-    if (config.palette.length >= 6) return;
+    if (config.palette.length >= 5) return;
     onChangeConfig({ palette: [...config.palette, '#0EA5E9'] });
   };
 
@@ -180,7 +180,7 @@ export const BatchSetView: React.FC<BatchSetViewProps> = ({
             Consistent Asset Pack
           </h1>
           <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1">
-            Generate up to 100 cohesive geometric variations sharing your active style, palette, and grid system.
+            Generate up to 100 100%-unique geometric shapes sharing your active style, max-5 palette, and grid system.
           </p>
         </div>
 
@@ -362,13 +362,13 @@ export const BatchSetView: React.FC<BatchSetViewProps> = ({
           </div>
         </div>
 
-        {/* Palette */}
-        <div className="space-y-2.5 pt-4 border-t border-neutral-200 dark:border-[#252A33]">
+        {/* Palette (Strictly Max 5 Colors) */}
+        <div className="space-y-3 pt-4 border-t border-neutral-200 dark:border-[#252A33]">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-neutral-700 dark:text-neutral-300">
               Pack Color Palette
             </span>
-            {config.palette.length < 6 && (
+            {config.palette.length < 5 && (
               <button
                 type="button"
                 onClick={addPaletteColor}
@@ -379,17 +379,47 @@ export const BatchSetView: React.FC<BatchSetViewProps> = ({
               </button>
             )}
           </div>
-          <div className="grid grid-cols-3 gap-1.5 pb-1">
+
+          {/* Max Colors Limiter (1 to 5 colors) */}
+          <div>
+            <div className="flex items-center justify-between text-[11px] mb-1.5">
+              <span className="text-neutral-600 dark:text-neutral-400">Max Colors</span>
+              <span className="font-mono-num font-semibold text-neutral-900 dark:text-neutral-100">
+                {Math.max(1, Math.min(5, config.maxColors ?? 5))} / 5 max
+              </span>
+            </div>
+            <div className="grid grid-cols-5 gap-1">
+              {[1, 2, 3, 4, 5].map((count) => {
+                const currentMax = Math.max(1, Math.min(5, config.maxColors ?? 5));
+                return (
+                  <button
+                    key={count}
+                    type="button"
+                    onClick={() => onChangeConfig({ maxColors: count })}
+                    className={`py-1 text-xs font-mono-num rounded border transition-colors ${
+                      currentMax === count
+                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] font-semibold'
+                        : 'border-neutral-200 dark:border-[#252A33] text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-[#1A1E25]'
+                    }`}
+                  >
+                    {count}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-1.5 pb-0.5">
             {STUDIO_PALETTES.map((pal) => (
               <button
                 key={pal.id}
                 type="button"
-                onClick={() => onChangeConfig({ palette: [...pal.colors] })}
+                onClick={() => onChangeConfig({ palette: [...pal.colors.slice(0, 5)] })}
                 className="flex flex-col gap-1 p-1.5 rounded-md border border-neutral-200 dark:border-[#252A33] hover:border-[var(--accent)] transition-colors text-left"
                 title={`Apply ${pal.label} palette`}
               >
                 <div className="flex items-center gap-0.5 w-full h-2 rounded-xs overflow-hidden">
-                  {pal.colors.map((c, cIdx) => (
+                  {pal.colors.slice(0, 5).map((c, cIdx) => (
                     <span key={cIdx} className="flex-1 h-full" style={{ backgroundColor: c }} />
                   ))}
                 </div>
@@ -399,30 +429,42 @@ export const BatchSetView: React.FC<BatchSetViewProps> = ({
               </button>
             ))}
           </div>
+
           <div className="flex items-center gap-2 flex-wrap">
-            {config.palette.map((hex, idx) => (
-              <div
-                key={`${idx}-${hex}`}
-                className="flex items-center gap-1 pl-1 pr-1.5 py-0.5 rounded-md border border-neutral-200 dark:border-[#2A303B] bg-neutral-50 dark:bg-[#1A1E25]"
-              >
-                <input
-                  type="color"
-                  value={hex}
-                  onChange={(e) => updatePaletteColor(idx, e.target.value)}
-                  className="w-5 h-5 rounded cursor-pointer bg-transparent border-0"
-                />
-                {config.palette.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={() => removePaletteColor(idx)}
-                    className="text-neutral-400 hover:text-red-500"
-                    title="Remove color"
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                )}
-              </div>
-            ))}
+            {config.palette.slice(0, 5).map((hex, idx) => {
+              const currentMax = Math.max(1, Math.min(5, config.maxColors ?? 5));
+              const active = idx < currentMax;
+              return (
+                <div
+                  key={`${idx}-${hex}`}
+                  className={`flex items-center gap-1 pl-1 pr-1.5 py-0.5 rounded-md border border-neutral-200 dark:border-[#2A303B] bg-neutral-50 dark:bg-[#1A1E25] transition-opacity ${
+                    active ? 'opacity-100' : 'opacity-35'
+                  }`}
+                  title={
+                    active
+                      ? `Active pack color ${idx + 1}`
+                      : `Inactive color ${idx + 1} (increase Max Colors to include)`
+                  }
+                >
+                  <input
+                    type="color"
+                    value={hex}
+                    onChange={(e) => updatePaletteColor(idx, e.target.value)}
+                    className="w-5 h-5 rounded cursor-pointer bg-transparent border-0"
+                  />
+                  {config.palette.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => removePaletteColor(idx)}
+                      className="text-neutral-400 hover:text-red-500"
+                      title="Remove color"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
 

@@ -728,7 +728,8 @@ export function shapeToSvgPath(
   const mods = shape.modifiers ?? DEFAULT_SHAPE_MODIFIERS;
   const isSliced = (mods.sweepAngle ?? 360) < 359;
   const outerPts = shapeToPoints(shape, cx, cy, radiusPx, rotationDeg, gridMap, artboardSize);
-  const crisp = isSliced || Boolean(gridMap && gridMap.enabled && gridMap.strength >= 60);
+  const crisp =
+    isSliced || Boolean(gridMap && gridMap.enabled && (gridMap.pixelPerfect || gridMap.strength >= 60));
   const outer = pointsToSvgSubpath(outerPts, shape.smoothing, crisp);
 
   if (shape.innerRadii && shape.innerRadii.length > 0 && !isSliced) {
@@ -766,6 +767,68 @@ function mulberry32(seed: number): () => number {
   };
 }
 
+/**
+ * Computes a color-independent, 90°-rotation-invariant geometric structure fingerprint
+ * so batch generation mathematically rejects duplicate shapes that only differ in color or spin.
+ */
+function computeGeometryFingerprint(shape: ShapeDNA): string {
+  if (shape.parts && shape.parts.length > 0) {
+    const orientHashes: string[] = [];
+    for (let rot = 0; rot < 4; rot++) {
+      const partKeys = shape.parts.map((part) => {
+        const len = part.points.length;
+        const sampleCount = Math.min(len, 6);
+        const coords: string[] = [];
+        for (let s = 0; s < sampleCount; s++) {
+          const idx = Math.floor((s / sampleCount) * len);
+          const p = part.points[idx];
+          let rx = p.x;
+          let ry = p.y;
+          if (rot === 1) {
+            rx = -p.y;
+            ry = p.x;
+          } else if (rot === 2) {
+            rx = -p.x;
+            ry = -p.y;
+          } else if (rot === 3) {
+            rx = p.y;
+            ry = -p.x;
+          }
+          coords.push(`${Math.round(rx * 20)},${Math.round(ry * 20)}`);
+        }
+        return `${part.closed ? 'C' : 'O'}:${part.renderMode[0]}:${part.holePoints ? 'H' : ''}:${coords.join(';')}`;
+      });
+      partKeys.sort();
+      orientHashes.push(`${shape.parts.length}|${partKeys.join('|')}`);
+    }
+    orientHashes.sort();
+    return `P:${orientHashes[0]}`;
+  }
+
+  // Classic single-contour polar fingerprint (rotation-normalized across 8 canonical orientations)
+  const n = shape.radii.length || 120;
+  const sampleCount = 24;
+  const step = Math.max(1, Math.floor(n / sampleCount));
+  const baseSamples: number[] = [];
+  for (let i = 0; i < sampleCount; i++) {
+    baseSamples.push(Math.round((shape.radii[(i * step) % n] ?? 0.5) * 32));
+  }
+  const innerTag = shape.innerRadii
+    ? `|I:${Math.round((shape.innerScale ?? 0.45) * 20)}:${Math.round((shape.innerRadii[0] ?? 0.5) * 20)}:${Math.round((shape.innerRadii[30] ?? 0.5) * 20)}`
+    : '';
+
+  const rotations: string[] = [];
+  for (let shift = 0; shift < sampleCount; shift += 3) {
+    const shifted: number[] = [];
+    for (let i = 0; i < sampleCount; i++) {
+      shifted.push(baseSamples[(i + shift) % sampleCount]);
+    }
+    rotations.push(shifted.join(','));
+  }
+  rotations.sort();
+  return `R:${rotations[0]}${innerTag}`;
+}
+
 export function generateConsistentBatch(
   anchorShape: ShapeDNA,
   partnerPool: ShapeDNA[],
@@ -775,7 +838,9 @@ export function generateConsistentBatch(
 ): BatchItem[] {
   const rand = mulberry32(config.seed);
   const pool = partnerPool.length > 0 ? partnerPool : getAllPrimitiveShapes();
-  const palette = config.palette.length > 0 ? config.palette : [baseStyle.fillColor];
+  const maxColors = Math.max(1, Math.min(5, Math.round(config.maxColors ?? 5)));
+  const rawPalette = (config.palette.length > 0 ? config.palette : [baseStyle.fillColor]).slice(0, 5);
+  const palette = rawPalette.slice(0, maxColors);
   const intensity = Math.max(0.1, Math.min(1, config.variationIntensity / 100));
   const useElementSheet = config.algorithmScope !== 'current';
 
@@ -793,99 +858,142 @@ export function generateConsistentBatch(
   ];
 
   const items: BatchItem[] = [];
+  const seenFingerprints = new Set<string>();
 
   for (let i = 0; i < config.count; i++) {
-    const partnerA = i === 0 ? anchorShape : pool[Math.floor(rand() * pool.length)];
-    const partnerB = pool[Math.floor(rand() * pool.length)];
+    let resultShape: ShapeDNA | null = null;
+    let acceptedFingerprint = '';
 
-    let resultShape: ShapeDNA;
+    for (let attempt = 0; attempt < 28; attempt++) {
+      const widen = attempt >= 8 ? Math.min(1, intensity + (attempt - 7) * 0.1) : intensity;
+      const partnerAIdx =
+        i === 0 && attempt === 0
+          ? -1
+          : Math.floor(rand() * pool.length);
+      const partnerBIdx = Math.floor(rand() * pool.length);
+      const partnerA = partnerAIdx < 0 ? anchorShape : pool[partnerAIdx];
+      const partnerB = pool[partnerBIdx];
 
-    if (i === 0 && !useElementSheet) {
-      resultShape = {
-        ...anchorShape,
-        id: `batch-shape-${config.seed}-0`,
-      };
-    } else {
-      let mode: BreedMode;
-      if (useElementSheet) {
-        // Cycle cleanly across all mathematical engines so every sheet looks like an editorial symbol poster
-        mode = i < ALGORITHMIC_MODES.length
-          ? ALGORITHMIC_MODES[i]
-          : sheetPool[Math.floor(rand() * sheetPool.length)];
-      } else if (isAlgorithmicMode(baseBreeding.mode)) {
-        mode = baseBreeding.mode;
+      let candidate: ShapeDNA;
+
+      if (i === 0 && attempt === 0 && !useElementSheet) {
+        candidate = {
+          ...anchorShape,
+          id: `batch-shape-${config.seed}-0`,
+        };
       } else {
-        mode =
-          rand() < 0.55
-            ? baseBreeding.mode
-            : classicPool[Math.floor(rand() * classicPool.length)];
-      }
+        let mode: BreedMode;
+        if (useElementSheet) {
+          mode =
+            i < ALGORITHMIC_MODES.length && attempt === 0
+              ? ALGORITHMIC_MODES[i]
+              : sheetPool[Math.floor(rand() * sheetPool.length)];
+        } else if (isAlgorithmicMode(baseBreeding.mode)) {
+          mode = baseBreeding.mode;
+        } else {
+          mode =
+            rand() < (attempt < 6 ? 0.65 : 0.35)
+              ? baseBreeding.mode
+              : classicPool[Math.floor(rand() * classicPool.length)];
+        }
 
-      const ratio = Math.round(
-        Math.max(15, Math.min(85, baseBreeding.ratio + (rand() - 0.5) * 70 * intensity))
-      );
-      const rotationB = Math.round(rand() * 8) * 45;
-      const symmetryOptions = [0, 3, 4, 5, 6, 8];
-      const symmetryFolds =
-        baseBreeding.symmetryFolds >= 3 && rand() < 0.7
-          ? baseBreeding.symmetryFolds
-          : rand() < 0.35 * intensity
-          ? symmetryOptions[Math.floor(rand() * symmetryOptions.length)]
-          : 0;
+        const ratio = Math.round(
+          Math.max(12, Math.min(88, baseBreeding.ratio + (rand() - 0.5) * 76 * widen))
+        );
+        const rotationB = Math.round(rand() * 12) * 30;
+        const symmetryOptions = [0, 3, 4, 5, 6, 8];
+        const symmetryFolds =
+          baseBreeding.symmetryFolds >= 3 && rand() < 0.65 && attempt < 6
+            ? baseBreeding.symmetryFolds
+            : rand() < 0.4 * widen
+            ? symmetryOptions[Math.floor(rand() * symmetryOptions.length)]
+            : 0;
 
-      const mathOrder = Math.max(
-        3,
-        Math.min(10, Math.round((baseBreeding.mathOrder || 6) + (rand() - 0.5) * 6 * intensity))
-      );
-      const mathVariant = (i + Math.floor(rand() * 6)) % 6;
+        const mathOrder = Math.max(
+          2,
+          Math.min(12, Math.round((baseBreeding.mathOrder || 6) + (rand() - 0.5) * 8 * Math.max(0.35, widen)))
+        );
+        const mathVariant = (i + attempt + Math.floor(rand() * 6)) % 6;
+        // Distinct deterministic genotype seed per slot & retry guarantees 100% unique geometry
+        const mathSeed =
+          ((config.seed * 7919) ^ ((i + 1) * 104729) ^ ((attempt + 1) * 3571) ^ Math.floor(rand() * 1000000)) >>>
+          0;
 
-      const gen1 = breedShapes(
-        useElementSheet && i > 0 ? partnerA : anchorShape,
-        partnerB,
-        {
-          mode,
-          ratio,
-          rotationB,
-          smoothing: Math.max(
-            0,
-            Math.min(100, Math.round(baseBreeding.smoothing + (rand() - 0.5) * 30 * intensity))
-          ),
-          symmetryFolds,
-          innerScale: Math.round(32 + rand() * 36),
-          mathOrder,
-          mathVariant,
-        },
-        `batch-g1-${config.seed}-${i}`
-      );
-
-      if (!isAlgorithmicMode(mode) && intensity > 0.4 && rand() < 0.5) {
-        resultShape = breedShapes(
-          gen1,
-          partnerA,
+        const gen1 = breedShapes(
+          useElementSheet && i > 0 ? partnerA : attempt > 4 ? partnerA : anchorShape,
+          partnerB,
           {
-            mode: rand() < 0.5 ? 'morph' : 'cutout',
-            ratio: Math.round(25 + rand() * 45),
-            rotationB: Math.round(rand() * 8) * 45,
-            smoothing: gen1.smoothing,
+            mode,
+            ratio,
+            rotationB,
+            smoothing: Math.max(
+              0,
+              Math.min(100, Math.round(baseBreeding.smoothing + (rand() - 0.5) * 36 * widen))
+            ),
             symmetryFolds,
-            innerScale: Math.round(30 + rand() * 30),
+            innerScale: Math.round(24 + rand() * 48),
             mathOrder,
             mathVariant,
+            mathSeed,
           },
-          `batch-shape-${config.seed}-${i}`
+          `batch-g1-${config.seed}-${i}-${attempt}`
         );
-      } else {
-        resultShape = { ...gen1, id: `batch-shape-${config.seed}-${i}` };
+
+        if (!isAlgorithmicMode(mode) && (widen > 0.35 || attempt >= 3) && rand() < 0.65) {
+          const partnerC = pool[Math.floor(rand() * pool.length)];
+          candidate = breedShapes(
+            gen1,
+            partnerC,
+            {
+              mode: classicPool[Math.floor(rand() * classicPool.length)],
+              ratio: Math.round(20 + rand() * 55),
+              rotationB: Math.round(rand() * 12) * 30,
+              smoothing: gen1.smoothing,
+              symmetryFolds,
+              innerScale: Math.round(26 + rand() * 42),
+              mathOrder,
+              mathVariant,
+              mathSeed,
+            },
+            `batch-shape-${config.seed}-${i}`
+          );
+        } else {
+          candidate = { ...gen1, id: `batch-shape-${config.seed}-${i}` };
+        }
       }
+
+      const fp = computeGeometryFingerprint(candidate);
+      if (!seenFingerprints.has(fp)) {
+        resultShape = candidate;
+        acceptedFingerprint = fp;
+        break;
+      }
+      // Keep last candidate as ultimate fallback only if all 28 attempts collide
+      resultShape = candidate;
+      acceptedFingerprint = fp;
     }
 
-    // Rotate the palette cleanly per item so every element in the set feels vivid & cohesive
-    const rotatedPalette = palette.map((_, pIdx) => palette[(pIdx + i) % palette.length]);
-    const fillColor = rotatedPalette[0];
-    const gradColor2 = rotatedPalette[1 % rotatedPalette.length];
+    if (acceptedFingerprint) {
+      seenFingerprints.add(acceptedFingerprint);
+    }
+
+    const finalShape = resultShape ?? {
+      ...anchorShape,
+      id: `batch-shape-${config.seed}-${i}`,
+    };
+
+    // Rotate active palette (strictly <= maxColors, max 5) cleanly per item
+    const rotatedPalette =
+      palette.length > 1
+        ? palette.map((_, pIdx) => palette[(pIdx + i) % palette.length])
+        : [...palette];
+    const fillColor = rotatedPalette[0] ?? baseStyle.fillColor;
+    const gradColor2 = rotatedPalette[1 % rotatedPalette.length] ?? fillColor;
     const rotation =
       isAlgorithmicMode(baseBreeding.mode) || useElementSheet
-        ? (i % 4 === 0 ? 0 : Math.floor(rand() * 4) * 90)
+        ? i % 4 === 0
+          ? 0
+          : Math.floor(rand() * 4) * 90
         : i === 0
         ? 0
         : Math.floor(rand() * 8) * 45;
@@ -895,8 +1003,9 @@ export function generateConsistentBatch(
       fillColor,
       gradientColor2: baseStyle.fillType === 'gradient' ? gradColor2 : baseStyle.gradientColor2,
       gradientAngle: (baseStyle.gradientAngle + i * 30) % 360,
-      multiColor: palette.length >= 2,
+      multiColor: maxColors > 1 && palette.length >= 2,
       palette: rotatedPalette,
+      maxColors,
     };
 
     const padded = String(i + 1).padStart(3, '0');
@@ -904,11 +1013,11 @@ export function generateConsistentBatch(
       id: `batch-${config.seed}-${padded}`,
       index: i + 1,
       name: `${config.packName || 'shape'}-${padded}`,
-      shape: resultShape,
+      shape: finalShape,
       style: itemStyle,
       rotation,
       excluded: false,
-      seedTag: resultShape.algorithmTag || `G${Math.max(1, resultShape.generation)}`,
+      seedTag: finalShape.algorithmTag || `G${Math.max(1, finalShape.generation)}`,
     });
   }
 

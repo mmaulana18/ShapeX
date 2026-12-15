@@ -839,7 +839,9 @@ export const CanvasStage: React.FC<CanvasStageProps> = ({
             }`}
           >
             <Grid className="w-3.5 h-3.5" />
-            <span>Grid Map: {gridMap.enabled ? gridMap.type : 'Off'}</span>
+            <span>
+              Grid Map: {gridMap.enabled ? `${gridMap.type}${gridMap.pixelPerfect ? ' · Pixel Perfect' : ''}` : 'Off'}
+            </span>
           </button>
 
           {/* Illustrator-style Transform Effect Trigger */}
